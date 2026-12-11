@@ -18,6 +18,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { desktopCapturer, screen, BrowserWindow, nativeImage, ipcMain } = require('electron');
 const { t, getLang } = require('./i18n');
+const store = require('./store');
 
 /** Экран, на котором сейчас курсор. */
 function displayUnderCursor() {
@@ -256,7 +257,8 @@ function openPicker(image, display) {
     win.show();
     // Фокус забирает только то окно, где стоит курсор: иначе на втором
     // мониторе фокус уезжает, и первая протяжка начинается не там.
-    if (display.id === screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id) {
+    const focused = display.id === screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
+    if (focused) {
       win.focus();
     }
     win.webContents.send('puuush:frame', {
@@ -272,6 +274,10 @@ function openPicker(image, display) {
       // Язык окна едет вместе со снимком: окно открывается на секунды, и
       // отдельный запрос за языком успел бы прийти позже, чем первый кадр.
       lang: getLang(),
+      theme: store.getSettings().theme || 'system',
+      // Подсказку с клавишами показываем только окну с фокусом: на остальных
+      // экранах она обещала бы то, что клавиши там не делают.
+      focused,
     });
   });
 

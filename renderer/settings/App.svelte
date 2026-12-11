@@ -15,19 +15,28 @@
    * русский включается здесь же, в первом разделе.
    */
   import {
+    Accordion,
     Badge,
     Button,
     Checkbox,
+    Container,
     FileUpload,
+    FormField,
+    List,
+    Notice,
     PageHeader,
+    PasswordField,
     SegmentedControl,
     SelectField,
+    ShortcutsDialog,
     TextField,
   } from '@monos/ui';
   import SectionBlock from './lib/SectionBlock.svelte';
   import { fieldValue } from './lib/dom.js';
   import { keyFromEvent, prettyCombo } from './lib/hotkey.js';
   import { LANGS, lang, setLang, t } from '../shared/i18n.js';
+  import { applyThemeMode } from '../shared/theme-mode.js';
+  import { segmentedArrows } from '../shared/segmented.js';
   import appInfo from '../../package.json';
 
   const bridge = window.puuush;
@@ -68,13 +77,21 @@
   let recordingBusy = false;
 
   /** Поля формы. Тексты двух комбинаций: сама комбинация или подсказка про запись. */
-  let hotkeyTexts = { hotkey: '', imageHotkey: '', recordHotkey: '' };
+  let hotkeyTexts = { hotkey: '', imageHotkey: '', recordHotkey: '', pauseHotkey: '' };
   /** Поле, которое ждёт новую комбинацию, либо null. */
   let listening = null;
+  /** Поле, чья последняя комбинация не прошла проверку модификатора. */
+  let hotkeyInvalidField = '';
+  /** Адрес своего сервера не парсится как URL (в отличие от «не отвечает»). */
+  let ownUrlMalformed = false;
+  let s3EndpointInvalid = false;
+  let theme = 'system';
+  let shortcutsOpen = false;
+  let recordingDetailsOpen = [];
+  let s3SectionOpen = [];
   let host = 'auto';
   let ownUrl = '';
   let ownKey = '';
-  let keyVisible = false;
   /** Поля S3/MinIO. Пустой публичный адрес значит «endpoint вместе с бакетом». */
   let s3Endpoint = '';
   let s3Bucket = '';
@@ -82,7 +99,6 @@
   let s3Access = '';
   let s3Secret = '';
   let s3PublicBase = '';
-  let s3KeyVisible = false;
   let saveDir = '';
   let openAfterUpload = false;
   let keepLocalCopy = true;
@@ -111,14 +127,29 @@
 
   $: ownVisible = host === 'own' || host === 'auto';
   $: if (typeof document !== 'undefined') document.title = $t('tray.settingsTitle');
+  $: document.documentElement.lang = $lang;
   $: ownReady = Boolean(ownUrl.trim() && ownKey.trim());
   // S3 и свой сервер — равноправные приватные цели: обе показываются в авто.
   $: s3Visible = host === 's3' || host === 'auto';
   $: s3Ready = Boolean(s3Endpoint.trim() && s3Bucket.trim() && s3Access.trim() && s3Secret.trim());
   $: nextTarget = describeNextTarget(host, ownReady, s3Ready, hosts, $t);
   $: stateTag = describeStateTag(status.kind, $t);
-  $: hostOptions = buildHostOptions(hosts, $t, settings.hostOrder);
+  $: hostOptions = buildHostOptions(hosts, $t, settings.hostOrder, ownReady, s3Ready);
+  $: themeOptions = [
+    { value: 'system', label: $t('ui.theme.auto') },
+    { value: 'light', label: $t('ui.theme.light') },
+    { value: 'dark', label: $t('ui.theme.dark') },
+  ];
+  $: recordingDetailItems = [{ id: 'details', title: $t('ui.recording.details') }];
+  $: s3DetailItems = [{ id: 's3', title: $t('ui.s3.details') }];
+  $: if (host === 's3' && !s3SectionOpen.includes('s3')) s3SectionOpen = ['s3'];
   $: screenOptions = buildScreenOptions(displays, $t, recordScreen);
+  $: speedListItems = speedResults.map((r) => ({
+    id: r.name,
+    label: hostLabel(r.name),
+    meta: r.ok ? speedText(r.ms) : $t('ui.speed.unreachable'),
+    ok: r.ok,
+  }));
   // Куда девать готовую запись и с каким усилением писать микрофон.
   $: targetOptions = buildTargetOptions($t);
   $: photoOptions = buildPhotoOptions($t);
@@ -215,7 +246,36 @@
     return options;
   }
 
-  function buildHostOptions(list, tr, order) {
+  /** Акселератор Electron — в формат кита (`mod+shift+s`) для диалога помощи. */
+  function toKitKeys(accel) {
+    if (!accel) return '';
+    return String(accel)
+      .split('+')
+      .map((p) => {
+        const k = p.trim().toLowerCase();
+        if (k === 'commandorcontrol' || k === 'cmdorctrl') return 'mod';
+        if (k === 'command' || k === 'cmd' || k === 'meta') return 'meta';
+        if (k === 'control' || k === 'ctrl') return 'ctrl';
+        if (k === 'alt' || k === 'option') return 'alt';
+        if (k === 'shift') return 'shift';
+        if (k === 'return') return 'enter';
+        if (k === 'escape') return 'esc';
+        return k;
+      })
+      .join('+');
+  }
+
+  $: shortcutEntries = [
+    { keys: toKitKeys(settings.hotkey), label: $t('ui.field.snapshot'), group: $t('ui.section.hotkey') },
+    { keys: toKitKeys(settings.imageHotkey), label: $t('ui.field.image'), group: $t('ui.section.hotkey') },
+    { keys: toKitKeys(settings.recordHotkey), label: $t('ui.field.recordHotkey'), group: $t('ui.section.hotkey') },
+    ...(settings.pauseHotkey
+      ? [{ keys: toKitKeys(settings.pauseHotkey), label: $t('ui.field.pauseHotkey'), group: $t('ui.section.hotkey') }]
+      : []),
+    { keys: 'mod+w', label: $t('ui.close'), group: $t('ui.section.hotkey') },
+  ];
+
+  function buildHostOptions(list, tr, order, ownIsReady, s3IsReady) {
     // В режиме «авто» первым будет тот хостинг, который измерила проверка
     // скорости. Показывать при этом статический список — значит обещать не
     // тот порядок, в котором приложение действительно пойдёт.
@@ -225,18 +285,22 @@
       if (byName.has(name) && !names.includes(name)) names.push(name);
     }
     for (const h of list) if (!names.includes(h.name)) names.push(h.name);
+    const notSet = (ready) => (ready ? '' : ` (${tr('ui.hostNotSet')})`);
     return [
       { value: 'auto', label: tr('ui.hostAuto', { hosts: names.join(', ') }) },
-      ...list.map((h) => ({
-        value: h.name,
-        // Потолок файла виден прямо в списке: у временных хостингов он
-        // больше, чем у постоянных, и для записи встречи это важно.
-        label: h.max
-          ? `${tr(`host.${h.name}`)} — ${Math.round(h.max / 1048576)} ${tr('ui.size.mb')}`
-          : tr(`host.${h.name}`),
-      })),
-      { value: 'own', label: tr('ui.hostOwnOnly') },
-      { value: 's3', label: tr('ui.hostS3Only') },
+      { value: 'own', label: tr('ui.hostOwnOnly') + notSet(ownIsReady) },
+      { value: 's3', label: tr('ui.hostS3Only') + notSet(s3IsReady) },
+      ...names.map((name) => {
+        const h = byName.get(name);
+        return {
+          value: h.name,
+          // Потолок файла виден прямо в списке: у временных хостингов он
+          // больше, чем у постоянных, и для записи встречи это важно.
+          label: h.max
+            ? `${tr(`host.${h.name}`)} — ${Math.round(h.max / 1048576)} ${tr('ui.size.mb')}`
+            : tr(`host.${h.name}`),
+        };
+      }),
     ];
   }
 
@@ -324,8 +388,17 @@
   // Статус
   // -------------------------------------------------------------------------
 
+  let statusRevertTimer = null;
   function setStatus(text, kind = '', url = '') {
     status = { kind, text, url };
+    if (statusRevertTimer) clearTimeout(statusRevertTimer);
+    // Бейдж READY — исходное состояние: итог операции не должен висеть на нём
+    // до следующей операции. Текст результата при этом остаётся.
+    if (kind === 'ok' || kind === 'bad') {
+      statusRevertTimer = setTimeout(() => {
+        status = { ...status, kind: '' };
+      }, 6000);
+    }
   }
 
   function clearStatus() {
@@ -347,6 +420,7 @@
       hotkey: prettyCombo(next.hotkey, isMac),
       imageHotkey: prettyCombo(next.imageHotkey, isMac),
       recordHotkey: prettyCombo(next.recordHotkey, isMac),
+      pauseHotkey: prettyCombo(next.pauseHotkey || '', isMac),
     };
     host = next.host;
     ownUrl = (next.own && next.own.base_url) || '';
@@ -375,6 +449,8 @@
     // Язык меняем вместе с настройками: окно перерисовывается само, а
     // главный процесс узнаёт о новом языке из сохранения.
     if (next.lang) setLang(next.lang);
+    theme = next.theme || 'system';
+    applyThemeMode(theme);
   }
 
   /**
@@ -421,12 +497,23 @@
     await initHosts();
   }
 
+  /** Оформление: выбор применяется сразу, а сохранение откатывает при отказе. */
+  async function onThemeChange(event) {
+    const next = event && event.detail ? event.detail.value : theme;
+    theme = next;
+    applyThemeMode(next);
+    if (!(await save({ theme: next }))) {
+      applySettings(settings);
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Хоткей
   // -------------------------------------------------------------------------
 
   function startListening(field) {
     listening = field;
+    hotkeyInvalidField = '';
     hotkeyTexts = { ...hotkeyTexts, [field]: $t('ui.hotkey.listening') };
   }
 
@@ -445,13 +532,26 @@
       event.preventDefault();
       event.stopPropagation();
       if (event.key === 'Escape') return stopListening();
-      if (event.key === 'Backspace' || event.key === 'Delete') return stopListening();
+      if (event.key === 'Backspace' || event.key === 'Delete') {
+        const f = listening;
+        stopListening();
+        // У необязательной паузы Backspace ещё и очищает значение.
+        if (f === 'pauseHotkey') {
+          await save({ pauseHotkey: '' });
+          hotkeyTexts = { ...hotkeyTexts, pauseHotkey: '' };
+        }
+        return;
+      }
       const combo = keyFromEvent(event);
       // Обязателен хотя бы один модификатор. Без него globalShortcut забирает
       // клавишу у всех приложений сразу: Enter перестаёт работать везде,
       // включая это окно, из которого его только что выбрали.
       // Shift один не считается: Shift+A отнял бы заглавную A у всех программ.
-      if (!combo || !combo.split('+').slice(0, -1).some((p) => p !== 'Shift')) return;
+      if (!combo || !combo.split('+').slice(0, -1).some((p) => p !== 'Shift')) {
+        // Отказ должен быть виден: молчащее поле выглядело как «не слушает».
+        hotkeyInvalidField = listening;
+        return;
+      }
       const field = listening;
       stopListening();
       const ok = await save({ [field]: combo });
@@ -472,7 +572,13 @@
       hotkeyTexts = { ...hotkeyTexts, [field]: prettyCombo(combo, isMac) };
       return;
     }
-    // Escape занят записью хоткея и закрывать не должен.
+    // Escape занят записью хоткея и закрывать не должен; вне записи он
+    // закрывает окно, если фокус не в поле ввода.
+    if (event.key === 'Escape') {
+      const t = event.target;
+      const inField = t instanceof Element && t.closest('input, select, textarea');
+      if (!inField) bridge.closeSelf();
+    }
     if (event.key === 'w' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       bridge.closeSelf();
@@ -482,7 +588,7 @@
   async function testHotkey() {
     try {
       const applied = await bridge.reapplyHotkey();
-      const fields = ['hotkey', 'imageHotkey', 'recordHotkey'];
+      const fields = ['hotkey', 'imageHotkey', 'recordHotkey', 'pauseHotkey'].filter((f) => settings[f]);
       const shown = fields.map((f) => prettyCombo(settings[f], isMac));
       const taken = fields.filter((f) => !applied[f]).map((f) => prettyCombo(settings[f], isMac));
       setStatus(
@@ -506,8 +612,12 @@
 
   async function onOwnUrlChange(event) {
     serverState = { kind: '', text: '' };
-    ownUrlInvalid = false;
     const value = fieldValue(event, ownUrl.trim());
+    ownUrlInvalid = false;
+    ownUrlMalformed = false;
+    if (value) {
+      try { new URL(value); } catch { ownUrlMalformed = true; }
+    }
     await save({ own: { base_url: value } });
   }
 
@@ -515,10 +625,6 @@
     serverState = { kind: '', text: '' };
     const value = fieldValue(event, ownKey.trim());
     await save({ own: { write_key: value } });
-  }
-
-  function toggleKeyVisibility() {
-    keyVisible = !keyVisible;
   }
 
   /**
@@ -539,11 +645,14 @@
     };
     const name = byId[id];
     if (!name) return;
+    if (id === 's3Endpoint') {
+      const v = fieldValue(event, '');
+      s3EndpointInvalid = false;
+      if (v) {
+        try { new URL(v); } catch { s3EndpointInvalid = true; }
+      }
+    }
     await save({ s3: { [name]: fieldValue(event, '') } });
-  }
-
-  function toggleS3KeyVisibility() {
-    s3KeyVisible = !s3KeyVisible;
   }
 
   /**
@@ -688,7 +797,8 @@
         await bridge.stopRecording();
       } else {
         // Обещание живёт до конца загрузки файла, поэтому ждём здесь.
-        await bridge.startRecording();
+        const r = await bridge.startRecording();
+        if (r && r.cancelled) setStatus($t('ui.status.recordCancelled'), 'bad');
       }
     } catch (e) {
       fail($t('rec.failed', { error: e && e.message ? e.message : e }));
@@ -710,6 +820,27 @@
       await save({ saveDir: dir });
     } catch (e) {
       fail(e && e.message ? e.message : $t('ui.chooseFailed'));
+    }
+  }
+
+  /** Папка настроек — та же папка данных приложения, где лежит settings.json. */
+  async function openShotsDir() {
+    try {
+      await bridge.openShotsDir();
+    } catch (e) {
+      fail(e && e.message ? e.message : $t('ui.chooseFailed'));
+    }
+  }
+
+  /** Перечитать файл настроек с диска: баннер битого файла должен сниматься. */
+  async function retrySettings() {
+    try {
+      const broken = await bridge.brokenSettings();
+      brokenReason = broken || '';
+      applySettings(await bridge.getSettings());
+      if (!broken) clearStatus();
+    } catch (e) {
+      fail(e && e.message ? e.message : $t('ui.readFailed'));
     }
   }
 
@@ -759,11 +890,21 @@
     // после загрузки он снова пуст.
     picked = [];
     // Все файлы по очереди: раньше брался только первый, остальные терялись.
+    // Битый путь одного файла больше не бросает остальные.
+    let failed = 0;
+    let noPath = false;
     for (const file of list) {
       const path = bridge.pathForFile(file);
-      if (!path) return fail($t('ui.status.noPath'));
-      await runUpload($t('ui.status.uploadingFile'), () => bridge.uploadFile(path));
+      if (!path) {
+        failed++;
+        noPath = true;
+        continue;
+      }
+      const r = await runUpload($t('ui.status.uploadingFile'), () => bridge.uploadFile(path));
+      if (!r) failed++;
     }
+    if (failed && list.length > 1) fail($t('ui.status.someFailed', { count: failed }));
+    else if (noPath) fail($t('ui.status.noPath'));
   }
 
   // -------------------------------------------------------------------------
@@ -854,41 +995,79 @@
 <svelte:window on:keydown={onWindowKeydown} on:dragover|preventDefault on:drop|preventDefault />
 
 <div class="flex h-screen min-h-0 flex-col overflow-hidden bg-bg">
+  <div class="window-drag" aria-hidden="true"></div>
   <div class="min-h-0 flex-1 overflow-y-auto">
-  <div class="page">
+  <Container size="sm" class="page page-pad">
   <PageHeader
-    class="[&>div:last-child]:ml-auto [&>div:last-child]:justify-end"
+    class="[&>div:last-child]:ms-auto [&>div:last-child]:justify-end"
     title={$t('ui.settingsTitle')}
     description={$t('ui.description')}
   >
     <svelte:fragment slot="actions">
+      <Button variant="quiet" on:click={() => (shortcutsOpen = true)}>
+        {$t('ui.shortcuts.open')}
+      </Button>
       <span class="app-version" aria-label={$t('ui.version', { version: appInfo.version })}>
         <Badge tone="neutral">v{appInfo.version}</Badge>
       </span>
-      <Button variant="secondary" on:click={() => bridge.openGallery()}>
+      <Button variant="primary" on:click={() => bridge.openGallery()}>
         {$t('ui.gallery.open')}
       </Button>
     </svelte:fragment>
   </PageHeader>
 
-  {#if brokenReason}
-    <div class="mt-comfortable rounded-ui border border-line bg-surface p-3 text-sm text-ink" role="alert">
-      <p class="font-bold">{$t('ui.brokenTitle')}</p>
-      <p class="mt-1 text-xs leading-relaxed text-ink-soft">{brokenReason}</p>
-      <p class="mt-1 text-xs leading-relaxed text-ink-soft">{$t('ui.brokenBody')}</p>
+  {#if status.text || status.url}
+    <div class="sticky top-10 z-20 mt-roomy">
+      <Notice
+        tone={status.kind === 'bad' ? 'danger' : status.kind === 'ok' ? 'success' : 'info'}
+      >
+        {#if status.url}
+          <p class="break-url text-ink">{status.url}</p>
+        {/if}
+        {#if status.text}
+          <p class={status.url ? 'mt-1' : ''}>{status.text}</p>
+        {/if}
+        {#if localUrl}
+          <p class="mt-1 break-url">
+            {$t('ui.local.label')}: {localUrl}
+          </p>
+        {/if}
+      </Notice>
     </div>
+  {/if}
+
+  {#if brokenReason}
+    <Notice class="mt-comfortable" tone="danger" title={$t('ui.brokenTitle')}>
+      <p>{brokenReason}</p>
+      <p class="mt-1">{$t('ui.brokenBody')}</p>
+      <div class="mt-2 flex flex-wrap gap-3">
+        <Button variant="secondary" size="sm" on:click={openShotsDir}>{$t('ui.broken.openFolder')}</Button>
+        <Button variant="quiet" size="sm" on:click={retrySettings}>{$t('ui.broken.retry')}</Button>
+      </div>
+    </Notice>
   {/if}
 
   <main class="mt-roomy">
     <SectionBlock title={$t('ui.section.language')} first>
-      <div class="space-y-field">
+      <FormField hint={$t('ui.hint.language')}>
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <div on:keydown={segmentedArrows}>
+          <SegmentedControl
+            label={$t('ui.section.language')}
+            options={LANGS}
+            value={$lang}
+            on:change={onLangChange}
+          />
+        </div>
+      </FormField>
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div on:keydown={segmentedArrows}>
         <SegmentedControl
-          label={$t('ui.section.language')}
-          options={LANGS}
-          value={$lang}
-          on:change={onLangChange}
+          label={$t('ui.field.theme')}
+          options={themeOptions}
+          bind:value={theme}
+          on:change={onThemeChange}
         />
-        <p class="text-xs leading-relaxed text-ink-soft">{$t('ui.hint.language')}</p>
       </div>
     </SectionBlock>
 
@@ -898,6 +1077,8 @@
         label={$t('ui.field.snapshot')}
         value={hotkeyTexts.hotkey}
         readonly
+        hint={$t('ui.hint.hotkeyShort')}
+        error={hotkeyInvalidField === 'hotkey' ? $t('ui.hint.hotkeyShort') : ''}
         spellcheck="false"
         class="text-center tabular-nums"
         on:focus={() => startListening('hotkey')}
@@ -908,6 +1089,8 @@
         label={$t('ui.field.image')}
         value={hotkeyTexts.imageHotkey}
         readonly
+        hint={$t('ui.hint.hotkeyShort')}
+        error={hotkeyInvalidField === 'imageHotkey' ? $t('ui.hint.hotkeyShort') : ''}
         spellcheck="false"
         class="text-center tabular-nums"
         on:focus={() => startListening('imageHotkey')}
@@ -936,9 +1119,23 @@
         label={$t('ui.field.recordHotkey')}
         value={hotkeyTexts.recordHotkey}
         readonly
+        hint={$t('ui.hint.hotkeyShort')}
+        error={hotkeyInvalidField === 'recordHotkey' ? $t('ui.hint.hotkeyShort') : ''}
         spellcheck="false"
         class="text-center tabular-nums"
         on:focus={() => startListening('recordHotkey')}
+        on:blur={stopListening}
+      />
+      <TextField
+        id="pauseHotkey"
+        label={$t('ui.field.pauseHotkey')}
+        value={hotkeyTexts.pauseHotkey}
+        readonly
+        spellcheck="false"
+        hint={$t('ui.hint.pauseHotkey')}
+        error={hotkeyInvalidField === 'pauseHotkey' ? $t('ui.hint.hotkeyShort') : ''}
+        class="text-center tabular-nums"
+        on:focus={() => startListening('pauseHotkey')}
         on:blur={stopListening}
       />
 
@@ -953,42 +1150,43 @@
         label={$t('ui.field.recordFormat')}
         bind:value={recordFormat}
         options={formatOptions}
+        hint={$t(recordFormat === 'gif' ? 'ui.hint.format.gif' : 'ui.hint.format.video')}
         on:change={onRecordFormatChange}
       />
-      <p class="text-xs leading-relaxed text-ink-soft">
-        {$t(recordFormat === 'gif' ? 'ui.hint.format.gif' : 'ui.hint.format.video')}
-      </p>
 
-      {#if recordFormat !== 'gif'}
-        <div class="space-y-base">
-          <div>
-            <Checkbox id="recordMicrophone" bind:checked={recordMicrophone} on:change={onRecordMicrophoneChange}>
-              {$t('ui.check.recordMicrophone')}
-            </Checkbox>
-          </div>
-          {#if systemAudioPossible}
-            <div class="space-y-field">
-              <div>
-                <Checkbox id="recordSystemAudio" bind:checked={recordSystemAudio} on:change={onRecordSystemAudioChange}>
-                  {$t('ui.check.recordSystemAudio')}
-                </Checkbox>
-              </div>
-              <p class="text-xs leading-relaxed text-ink-soft">{$t('ui.hint.recordSystemAudio')}</p>
-            </div>
-          {/if}
+      <div class="space-y-base">
+        <div>
+          <Checkbox
+            id="recordMicrophone"
+            bind:checked={recordMicrophone}
+            disabled={recordFormat === 'gif'}
+            on:change={onRecordMicrophoneChange}
+          >
+            {$t('ui.check.recordMicrophone')}
+          </Checkbox>
         </div>
-      {/if}
+        {#if systemAudioPossible}
+          <FormField hint={$t('ui.hint.recordSystemAudio')}>
+            <Checkbox
+              id="recordSystemAudio"
+              bind:checked={recordSystemAudio}
+              disabled={recordFormat === 'gif'}
+              on:change={onRecordSystemAudioChange}
+            >
+              {$t('ui.check.recordSystemAudio')}
+            </Checkbox>
+          </FormField>
+        {/if}
+      </div>
 
       <SelectField
         id="videoMode"
         label={$t('ui.field.videoMode')}
         bind:value={videoMode}
         options={targetOptions}
+        hint={$t(`ui.hint.videoMode.${videoMode}`)}
         on:change={onVideoModeChange}
       />
-      <p class="text-xs leading-relaxed text-ink-soft">
-        {$t(`ui.hint.videoMode.${videoMode}`)}
-      </p>
 
       <SelectField
         id="recordArea"
@@ -998,34 +1196,40 @@
         hint={$t('ui.hint.recordArea')}
         on:change={onRecordAreaChange}
       />
-      <SelectField
-        id="recordFps"
-        label={$t('ui.field.recordFps')}
-        bind:value={recordFps}
-        options={fpsOptions}
-        hint={$t('ui.hint.recordFps')}
-        on:change={onRecordFpsChange}
-      />
-      {#if recordFormat !== 'gif' && recordMicrophone}
-        <SelectField
-          id="recordMicGain"
-          label={$t('ui.field.recordMicGain')}
-          bind:value={recordMicGain}
-          options={gainOptions}
-          hint={$t('ui.hint.recordMicGain')}
-          on:change={onRecordMicGainChange}
-        />
-      {/if}
-      {#if recordArea === 'screen'}
-        <SelectField
-          id="recordScreen"
-          label={$t('ui.field.recordScreen')}
-          bind:value={recordScreen}
-          options={screenOptions}
-          hint={$t('ui.hint.recordScreen')}
-          on:change={onRecordScreenChange}
-        />
-      {/if}
+      <Accordion items={recordingDetailItems} bind:open={recordingDetailsOpen}>
+        <svelte:fragment slot="default" let:item>
+          {#if item.id === 'details'}
+            <div class="space-y-comfortable">
+              <SelectField
+                id="recordFps"
+                label={$t('ui.field.recordFps')}
+                bind:value={recordFps}
+                options={fpsOptions}
+                hint={$t('ui.hint.recordFps')}
+                on:change={onRecordFpsChange}
+              />
+              <SelectField
+                id="recordMicGain"
+                label={$t('ui.field.recordMicGain')}
+                bind:value={recordMicGain}
+                options={gainOptions}
+                hint={$t('ui.hint.recordMicGain')}
+                disabled={recordFormat === 'gif' || !recordMicrophone}
+                on:change={onRecordMicGainChange}
+              />
+              <SelectField
+                id="recordScreen"
+                label={$t('ui.field.recordScreen')}
+                bind:value={recordScreen}
+                options={screenOptions}
+                hint={$t('ui.hint.recordScreen')}
+                disabled={recordArea !== 'screen'}
+                on:change={onRecordScreenChange}
+              />
+            </div>
+          {/if}
+        </svelte:fragment>
+      </Accordion>
       <p class="text-xs leading-relaxed text-ink-soft">{$t('ui.hint.recording')}</p>
     </SectionBlock>
 
@@ -1038,16 +1242,14 @@
           options={hostOptions}
           on:change={onHostChange}
         />
-        <p
-          class="text-xs leading-relaxed {nextTarget.warn
-            ? 'font-medium text-ink'
-            : 'text-ink-soft'}"
-          aria-live="polite"
-        >
-          {nextTarget.text}
-        </p>
+        {#if nextTarget.warn}
+          <Notice tone="warning">{nextTarget.text}</Notice>
+        {:else}
+          <p class="text-xs leading-relaxed text-ink-soft" aria-live="polite">{nextTarget.text}</p>
+        {/if}
       </div>
 
+      {#if host === 'auto'}
       <div class="settings-action flex justify-end">
         <Button variant="secondary" loading={speedTesting} on:click={testHosts}>
           {$t('ui.speed.button')}
@@ -1056,19 +1258,14 @@
       <p class="text-xs leading-relaxed text-ink-soft">{$t('ui.speed.hint')}</p>
 
       {#if speedResults.length}
-        <ul class="space-y-1 text-xs">
-          {#each speedResults as r (r.name)}
-            <li class="flex items-center gap-3 {r.ok ? 'text-ink-soft' : 'text-ink-faint'}">
-              <span class="min-w-0 flex-1 truncate">{hostLabel(r.name)}</span>
-              <span class="shrink-0 tabular-nums">
-                {r.ok ? speedText(r.ms) : $t('ui.speed.unreachable')}
-              </span>
-              <Badge tone={r.ok ? 'success' : 'danger'}>
-                {$t(r.ok ? 'ui.speed.reachable' : 'ui.speed.unreachable')}
-              </Badge>
-            </li>
-          {/each}
-        </ul>
+        <List items={speedListItems} compact>
+          <svelte:fragment slot="meta" let:item>
+            <Badge tone={item.ok ? 'success' : 'danger'}>
+              {$t(item.ok ? 'ui.speed.reachable' : 'ui.speed.unreachable')}
+            </Badge>
+          </svelte:fragment>
+        </List>
+      {/if}
       {/if}
 
       <div id="ownBox" class="space-y-comfortable" style:display={ownVisible ? 'block' : 'none'}>
@@ -1077,29 +1274,27 @@
           label={$t('ui.field.ownServer')}
           placeholder={$t('ui.field.ownUrlPlaceholder')}
           bind:value={ownUrl}
-          aria-invalid={ownUrlInvalid ? 'true' : undefined}
+          error={ownUrlMalformed
+            ? $t('ui.field.urlInvalid')
+            : ownUrlInvalid
+              ? $t('ui.field.ownInvalid')
+              : ''}
           on:change={onOwnUrlChange}
         />
 
-        <TextField
+        <PasswordField
           id="ownKey"
           label={$t('ui.field.writeKey')}
-          type={keyVisible ? 'text' : 'password'}
           autocomplete="off"
           spellcheck="false"
           placeholder={$t('ui.field.writeKeyPlaceholder')}
+          hint={$t(host === 'own' ? 'ui.hint.keyOwn' : 'ui.hint.key', { method: 'POST /v1/uploads' })}
           bind:value={ownKey}
+          showLabel={$t('ui.button.show')}
           on:change={onOwnKeyChange}
         />
 
-        <div class="settings-action flex flex-wrap items-center justify-end gap-3">
-          <Button
-            variant="secondary"
-            aria-pressed={keyVisible}
-            on:click={toggleKeyVisibility}
-          >
-            {keyVisible ? $t('ui.button.hide') : $t('ui.button.show')}
-          </Button>
+        <div class="settings-action flex justify-end">
           <Button
             variant="secondary"
             loading={verifying}
@@ -1110,23 +1305,17 @@
         </div>
 
         {#if serverState.text}
-          <p
-            class="text-xs leading-relaxed {serverState.kind === 'bad'
-              ? 'text-danger-text'
-              : serverState.kind === 'ok'
-                ? 'text-success-text'
-                : 'text-ink-soft'}"
-            role="status"
-            aria-live="polite"
+          <Notice
+            tone={serverState.kind === 'bad' ? 'danger' : serverState.kind === 'ok' ? 'success' : 'info'}
           >
             {serverState.text}
-          </p>
+          </Notice>
         {/if}
-        <p class="text-xs leading-relaxed text-ink-soft">
-          {$t(host === 'own' ? 'ui.hint.keyOwn' : 'ui.hint.key', { method: 'POST /v1/uploads' })}
-        </p>
       </div>
 
+      <Accordion items={s3DetailItems} bind:open={s3SectionOpen}>
+        <svelte:fragment slot="default" let:item>
+          {#if item.id === 's3'}
       <div id="s3Box" class="space-y-comfortable" style:display={s3Visible ? 'block' : 'none'}>
         <TextField
           id="s3Endpoint"
@@ -1134,6 +1323,7 @@
           placeholder={$t('ui.field.s3EndpointPlaceholder')}
           bind:value={s3Endpoint}
           spellcheck="false"
+          error={s3EndpointInvalid ? $t('ui.field.urlInvalid') : ''}
           on:change={onS3Change}
         />
 
@@ -1163,25 +1353,15 @@
           on:change={onS3Change}
         />
 
-        <TextField
+        <PasswordField
           id="s3Secret"
           label={$t('ui.field.s3SecretKey')}
-          type={s3KeyVisible ? 'text' : 'password'}
           autocomplete="off"
           spellcheck="false"
           bind:value={s3Secret}
+          showLabel={$t('ui.button.show')}
           on:change={onS3Change}
         />
-
-        <div class="settings-action flex justify-end">
-          <Button
-            variant="secondary"
-            aria-pressed={s3KeyVisible}
-            on:click={toggleS3KeyVisibility}
-          >
-            {s3KeyVisible ? $t('ui.button.hide') : $t('ui.button.show')}
-          </Button>
-        </div>
 
         <TextField
           id="s3PublicBase"
@@ -1189,11 +1369,13 @@
           placeholder={$t('ui.field.s3PublicBasePlaceholder')}
           bind:value={s3PublicBase}
           spellcheck="false"
+          hint={$t('ui.hint.s3')}
           on:change={onS3Change}
         />
-
-        <p class="text-xs leading-relaxed text-ink-soft">{$t('ui.hint.s3')}</p>
       </div>
+          {/if}
+        </svelte:fragment>
+      </Accordion>
     </SectionBlock>
 
     <SectionBlock title={$t('ui.section.behaviour')}>
@@ -1203,12 +1385,11 @@
             {$t('ui.check.openInBrowser')}
           </Checkbox>
         </div>
-        <div>
+        <FormField hint={$t('ui.hint.keepLocalCopy')}>
           <Checkbox id="keepLocalCopy" bind:checked={keepLocalCopy} on:change={onKeepLocalCopyChange}>
             {$t('ui.check.keepLocalCopy')}
           </Checkbox>
-          <p class="mt-field text-xs leading-relaxed text-ink-soft">{$t('ui.hint.keepLocalCopy')}</p>
-        </div>
+        </FormField>
         {#if canLaunchAtLogin}
           <div class="space-y-field">
             <div>
@@ -1226,6 +1407,7 @@
         label={$t('ui.field.saveDir')}
         placeholder={$t('ui.field.saveDirPlaceholder')}
         bind:value={saveDir}
+        hint={$t('ui.hint.behaviour')}
         on:change={onSaveDirChange}
       />
       <div class="settings-action flex justify-end">
@@ -1233,47 +1415,37 @@
           {$t('ui.button.choose')}
         </Button>
       </div>
-      <p class="text-xs leading-relaxed text-ink-soft">{$t('ui.hint.behaviour')}</p>
     </SectionBlock>
 
     <SectionBlock title={$t('ui.section.upload')}>
+      <svelte:fragment slot="actions">
+        <Badge tone={stateTag.tone} dot>{stateTag.label}</Badge>
+      </svelte:fragment>
       <FileUpload
         label={$t('ui.upload.label')}
         chooseLabel={$t('ui.upload.chooseLabel')}
         bind:files={picked}
         on:change={onFilesPicked}
       />
-      <div class="settings-action flex flex-wrap items-center justify-end gap-3">
+      <div class="settings-action flex justify-end">
         <Button variant="secondary" on:click={uploadClipboard}>
           {$t('ui.button.fromClipboard')}
         </Button>
-        <Badge tone={stateTag.tone}>{stateTag.label}</Badge>
       </div>
 
-      {#if status.text || status.url}
-        <div>
-          <div
-            class="rounded-ui border border-line bg-surface p-3 text-xs leading-relaxed text-ink-soft"
-            role={status.kind === 'bad' ? 'alert' : 'status'}
-            aria-live={status.kind === 'bad' ? 'assertive' : 'polite'}
-          >
-            {#if status.url}
-              <p class="break-url text-ink">{status.url}</p>
-            {/if}
-            {#if status.text}
-              <p class={status.url ? 'mt-1' : ''}>{status.text}</p>
-            {/if}
-            {#if localUrl}
-              <p class="mt-1 break-url text-xs text-ink-soft">
-                {$t('ui.local.label')}: {localUrl}
-              </p>
-            {/if}
-          </div>
-        </div>
-      {/if}
+
     </SectionBlock>
 
   </main>
-  </div>
+
+  <ShortcutsDialog
+    bind:open={shortcutsOpen}
+    shortcuts={shortcutEntries}
+    title={$t('ui.shortcuts.title')}
+    searchLabel={$t('ui.shortcuts.search')}
+    emptyLabel={$t('ui.shortcuts.empty')}
+    closeLabel={$t('ui.close')}
+  />
+  </Container>
   </div>
 </div>

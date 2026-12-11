@@ -33,29 +33,29 @@ colors:
   success-light: "#98971a"
 typography:
   base:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "Medeo Mono, ui-monospace, monospace"
     fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.55
   title:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "Medeo Mono, ui-monospace, monospace"
     fontSize: "20px"
     fontWeight: 700
     lineHeight: 1.3
     letterSpacing: "-0.025em"
   label:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "Medeo Mono, ui-monospace, monospace"
     fontSize: "11px"
     fontWeight: 500
     lineHeight: 1.45
     letterSpacing: "0.12em"
   body:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "Medeo Mono, ui-monospace, monospace"
     fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.45
   tag:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontFamily: "Medeo Mono, ui-monospace, monospace"
     fontSize: "11px"
     fontWeight: 500
     letterSpacing: "0.12em"
@@ -93,8 +93,11 @@ tokens and the themes; the rules of the kit are the rules here:
   components.
 - **One radius.** Every rectangle is `--ui-radius`, which is 6px. Only what is
   round by nature is round.
-- **Text is the button.** There is no filled button and no framed button. A
-  frame belongs to the selected state of a switch and to nothing else.
+- **Buttons have a rank.** One filled main action per view — `primary`, or
+  `danger` when the action destroys — a framed `secondary` with the control
+  edge, and words for the rest (`text`, `quiet`). Words alone made the main
+  action, a secondary one and a passing link look alike, so the kit fills its
+  primary since 3.0 and the app follows it.
 - **Flat at rest.** A card has a shadow of 3% black, and raises it only on
   hover and in overlays.
 - **A quiet focus.** Two pixels in the ink of the theme, and only from the
@@ -116,8 +119,8 @@ theme follows the system and was checked on its own.
 Key characteristics:
 
 - warm grounds and dark ink, with no pure white and no pure black;
-- one font across the whole window, JetBrains Mono, with Cyrillic from the
-  same family;
+- one font across the whole window, Medeo Mono from the kit, with Cyrillic
+  from the same family;
 - labels in caps with letter spacing, body text in ordinary case;
 - flat at rest, and the system uses no shadow at all;
 - state is shown by colour and by text at the same time.
@@ -127,9 +130,9 @@ Key characteristics:
 The palette is Gruvbox, warm and low in saturation, and it comes from the kit
 as a theme rather than as a list of values in this app. The dark theme sets
 the values without a suffix and the light theme uses the `-light` suffix.
-Both sets are switched by `prefers-color-scheme`: the window puts `data-mode`
-on `<html>` and follows the system, so a change of theme in the system
-changes the window at once.
+Both sets are switched by `prefers-color-scheme`: the window carries
+`data-mode="system"` on `<html>` and follows the system with no script, so a
+change of theme in the system changes the window at once.
 
 ### Primary
 
@@ -177,11 +180,11 @@ adds no colour, so the floor does not have to be checked again.
 
 ## Typography
 
-**Font:** JetBrains Mono, in four subsets under `renderer/fonts/`: latin,
-latin-ext, cyrillic and cyrillic-ext, with the OFL licence beside them.
-There is no system font: the window loads no external resource, and the
-Content Security Policy sets `font-src 'self'`, which allows only the fonts
-in its own folder.
+**Font:** Medeo Mono, shipped by the kit since its 2.0: `styles.css` loads
+its faces (Latin and Cyrillic) from the kit's own files, and the app loads
+no font file of its own. There is no system font: the window loads no
+external resource, and the Content Security Policy sets `font-src 'self'`,
+which allows only the kit's bundled faces.
 
 **Character:** a card on the table. Lines of one font line up into columns
 without effort, so the hierarchy rests on size and weight rather than on a
@@ -201,7 +204,7 @@ The sizes come from the kit's scale; the app picks a step of it.
 ### Named rules
 
 **The One Face Rule.** The window does not mix families. All of the text is
-JetBrains Mono, keys and addresses included.
+Medeo Mono, keys and addresses included.
 
 ## Layout
 
@@ -247,10 +250,14 @@ file, and that drop target belongs to the kit.
 
 The components come from the kit. The app supplies the words and the
 behaviour, and nothing else: `PageHeader` for the head of the window,
-`Section` for the sections, `Button` for the actions, `TextField` and
-`SelectField` for the fields, `Checkbox` for the switches, `Notice` for the
-messages, `Badge` for the state, `EmptyState` for the empty history,
-`FileUpload` for the drop target and `Kbd` for the keys in the hint.
+`Card` for the settings sections, `Button` for the actions, `TextField`,
+`SelectField` and `PasswordField` for the fields, `Checkbox` for the
+switches, `Notice` for the messages, `Badge` for the state, `EmptyState`
+for the empty history, `FileUpload` for the drop target, `Kbd` for the keys
+in the hint, `Skeleton` while the gallery loads, `Menu` for the folded card
+actions, and `Modal` with `VideoPlayer` for the gallery preview. The recording panel and frame are
+plain CSS on the kit's tokens, and the toast in the main process carries the
+same palette values, because neither window is a Svelte build.
 
 ### Fields
 
@@ -280,6 +287,8 @@ messages, `Badge` for the state, `EmptyState` for the empty history,
   scrim around it.
 - **Size label:** 20 pixels tall, the ground of Ink, the text of the canvas
   inverted, a radius of 6.
+- **Error:** the kit's `Notice` in the danger tone, centred over the capture
+  instead of a styled-by-hand box.
 
 ## Do's and Don'ts
 
@@ -297,10 +306,10 @@ messages, `Badge` for the state, `EmptyState` for the empty history,
 
 ### Don't:
 
-- **Don't** introduce filled, framed or pill-shaped buttons. Caps in the text
-  are the button.
+- **Don't** fill more than one action in a view, and don't shape a button as
+  a pill. The filled one is the main action; the rest are framed or words.
 - **Don't** put a shadow on anything at rest. The windows are flat.
-- **Don't** fall back on the system font instead of JetBrains Mono.
+- **Don't** fall back on the system font instead of Medeo Mono.
 - **Don't** paint the functional colours for decoration. Green, red and
   olive mean a state.
 - **Don't** use a pure white or a pure black for the ground of a window.

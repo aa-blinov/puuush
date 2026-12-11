@@ -9,7 +9,8 @@ web
 The application is a desktop app (Electron 44) with a small upload server
 (Node, `node:http`) that the team can run on its own machine. The interface is
 a tray app, a region picker and a settings window. The settings window uses
-Electron's native titlebar, native controls and the window title `puuush`.
+native window controls over a themed titlebar strip and the window title
+`puuush`.
 
 ## Users
 
@@ -122,9 +123,9 @@ not open a window that covers what the person is doing.
 
 The region picker is the window that opens unasked, and it closes to the tray
 when it loses focus. The settings and gallery windows open only when the
-person asks for them. They use Electron's native window frame and app icon,
-and both stay resizable. The top edge belongs to the window manager so the
-whole strip moves the window.
+person asks for them. They keep Electron's native window frame, controls
+and app icon, and both stay resizable. Windows draws the caption buttons
+over a strip tinted to the theme, and that top strip moves the window.
 
 The server runs on the team's own machine, behind Caddy, and is updated by
 copying one file and restarting the systemd unit. The people who operate it
@@ -166,8 +167,10 @@ Confirmed by the code:
 - The recording shows a frame around the recorded screen and a panel with the
   timer, pause and stop. Both windows are excluded from the capture and take
   no focus; the frame also lets the mouse through.
-- Settings and gallery use Electron's native titlebar and app icon. The menu
-  bar is hidden, and the system controls move, resize and close each window.
+- Settings and gallery use a themed titlebar overlay: Windows draws the
+  caption buttons over a strip that matches the theme background, the app
+  icon stays on the taskbar, and the menu bar is hidden. The system controls
+  move, resize and close each window.
 - A separate gallery window opens only when requested from the tray or
   settings; it scans the capture folder and history, previews images/GIFs,
   plays local videos inline, and acts on files and upload links.

@@ -150,28 +150,14 @@ async function deliverToClipboard(url, what = t('clipboard.what.link')) {
 
   noteError(t('note.clipboardFailed', { what }));
   notify('puuush', `${t('note.clipboardFailed', { what })}\n${url}`);
-  // Диалог может не открыться, если приложение уже закрывается: буфер и
-  // уведомление к этому моменту своё дело сделали.
-  Promise.resolve()
-    .then(() =>
-      dialog.showMessageBox({
-        type: 'warning',
-        message: t('clipboard.title'),
-        detail: t('clipboard.detail', { url, why }),
-        buttons: [t('clipboard.copy'), t('clipboard.close')],
-        defaultId: 0,
-        cancelId: 1,
-      })
-    )
-    .catch(() => ({ response: 1 }))
-    .then(async ({ response }) => {
-      if (response !== 0) return;
-      try {
-        await clip.writeText(url);
-      } catch (err) {
-        /* второй отказ: ссылка уже на экране, её можно выделить руками */
-      }
-    });
+  // Не модальный диалог поверх чужого окна (он уводил фокус ровно посреди
+  // предложения): интерактивная плашка спасения висит в углу, пока ссылку
+  // не скопируют кнопкой или не закроют руками.
+  showToast(t('clipboard.title'), t('clipboard.detail', { url, why }), 0, 'warning', {
+    copyText: url,
+    copyLabel: t('clipboard.copy'),
+    closeLabel: t('clipboard.close'),
+  });
   return false;
 }
 
@@ -285,7 +271,15 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
     buildTrayMenu();
     // Лёгкое «лежит в буфере» вместо системного уведомления: его видно сразу.
     // Системное остаётся для случая, когда буфер занят и ссылку надо забрать.
-    if (copied) showToast(t('toast.link'), r.url);
+    if (copied) {
+      const downgraded = !!(privFailed && r.host !== 'own' && r.host !== 's3');
+      showToast(
+        t('toast.link'),
+        downgraded ? `${hostLabel(r.host)} — ${r.url}` : r.url,
+        downgraded ? 5200 : undefined,
+        downgraded ? 'warning' : 'success',
+      );
+    }
     else notify('puuush', `${t('note.linkReady', { source })}\n${r.url}`);
     broadcast('puuush:progress', {
       state: 'done',
@@ -307,6 +301,7 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
     };
   } catch (e) {
     noteError(e.message);
+    showToast(t('toast.failed'), e.message, 5200, 'error');
     notify('puuush', t('note.failed', { error: e.message }));
     broadcast('puuush:progress', { state: 'error', message: e.message });
     // Человек уже получил это сообщение: вызывающий, у которого свой
@@ -738,14 +733,18 @@ function trayImage(state = 'idle') {
 }
 
 function historyMenu() {
-  const items = store.getHistory().filter((item) => item.url).slice(0, 10);
+  const all = store.getHistory().filter((item) => item.url);
+  const items = all.slice(0, 5);
   if (!items.length) return [{ label: t('tray.historyEmpty'), enabled: false }];
+  const loc = getLang() === 'ru' ? 'ru-RU' : 'en-GB';
   const menu = items.map((h) => {
     // Подпись — имя файла и время, а не URL: в чате видно, что вставляешь.
+    // Не сегодняшнее — с датой: «14:02» вчера и сегодня не отличить.
     const name = h.file ? path.basename(h.file) : h.url;
-    const when = new Date(h.at).toLocaleTimeString(getLang() === 'ru' ? 'ru-RU' : 'en-GB', {
-      hour: '2-digit', minute: '2-digit',
-    });
+    const d = new Date(h.at);
+    const when = d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })
+      : d.toLocaleString(loc, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     return {
       label: `${name}, ${when} (${hostLabel(h.host)})`,
       toolTip: h.url,
@@ -756,8 +755,28 @@ function historyMenu() {
       },
     };
   });
+  if (all.length > items.length) {
+    menu.push({ label: t('tray.gallery'), click: openGallery });
+  }
   menu.push({ type: 'separator' });
-  menu.push({ label: t('tray.historyClear'), click: () => { store.clearHistory(); buildTrayMenu(); } });
+  // Очистка сносит ссылки — продукт приложения; файлы на диске остаются.
+  // Подтверждение здесь обязательное, а не вежливость.
+  menu.push({
+    label: t('tray.historyClear'),
+    click: async () => {
+      const r = await dialog.showMessageBox({
+        type: 'warning',
+        buttons: [t('clipboard.close'), t('tray.historyClear')],
+        defaultId: 0,
+        cancelId: 0,
+        message: t('ui.history.confirmClear'),
+      });
+      if (r.response === 1) {
+        store.clearHistory();
+        buildTrayMenu();
+      }
+    },
+  });
   return menu;
 }
 
@@ -773,6 +792,11 @@ function hostLabel(name) {
   return label === key ? name : label;
 }
 
+/** Комбинация для человека в подсказке трея: акселератор Electron вслух не читают. */
+function prettyHotkey(h) {
+  return String(h || '').replaceAll('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl');
+}
+
 function buildTrayMenu() {
   if (!tray) return;
   // Трей мог быть уничтожен системой (перезапуск оболочки, смена сессии).
@@ -781,10 +805,23 @@ function buildTrayMenu() {
     return;
   }
   const s = store.getSettings();
-  tray.setToolTip(t('tray.tooltip', { hotkey: s.hotkey }));
+  tray.setToolTip(t('tray.tooltip', {
+    hotkey: prettyHotkey(s.hotkey),
+    imageHotkey: prettyHotkey(s.imageHotkey),
+    recordHotkey: prettyHotkey(s.recordHotkey),
+  }));
 
   const status = [];
-  if (lastError) status.push({ label: t('tray.error', { error: lastError }), enabled: false });
+  if (lastError) {
+    const errText = lastError;
+    status.push({
+      label: t('tray.error', { error: errText }),
+      click: () => {
+        openSettings();
+        broadcast('puuush:progress', { state: 'error', message: errText });
+      },
+    });
+  }
   if (lastUpload) {
     const when = new Date(lastUpload.at).toLocaleTimeString(getLang() === 'ru' ? 'ru-RU' : 'en-GB', {
       hour: '2-digit', minute: '2-digit',
@@ -803,6 +840,7 @@ function buildTrayMenu() {
         ? [
             {
               label: recordingPaused ? t('tray.resumeRecord') : t('tray.pauseRecord'),
+              accelerator: s.pauseHotkey || undefined,
               click: () => (recordingPaused ? resumeRecording() : pauseRecording()),
             },
             { label: t('tray.stopRecord'), accelerator: s.recordHotkey, click: () => stopRecording() },
@@ -821,8 +859,16 @@ function buildTrayMenu() {
             title: t('tray.uploadDialogTitle'),
           });
           if (r.canceled) return;
+          const uploaded = [];
           for (const f of r.filePaths) {
-            await uploadAndDeliver(f, { source: path.basename(f) }).catch(() => {});
+            const res = await uploadAndDeliver(f, { source: path.basename(f) }).catch(() => null);
+            if (res && res.url) uploaded.push(res.url);
+          }
+          // По одной ссылке буфер не удержит: последняя затирает остальные.
+          // Несколько файлов — список целиком одной вставкой и честная сводка.
+          if (uploaded.length > 1) {
+            await deliverToClipboard(uploaded.join('\n'));
+            showToast(t('tray.multiDone', { count: uploaded.length }), uploaded[uploaded.length - 1]);
           }
         },
       },
@@ -877,13 +923,52 @@ function builtRendererPage(name) {
   return null;
 }
 
-// Фон окна до первой отрисовки: без него окно мигнуло бы белым перед тёмной
-// темой (или наоборот). Показываем окно только когда содержимое готово.
+// Фон окна до первой отрисовки: без него окно мигнуло бы чужим цветом перед
+// темой. Значения — --ui-bg грувбокс-темы кита в тёмном и светлом режимах:
+// окно ни на кадр не показывает цвет, которого нет в палитре. Показываем окно
+// только когда содержимое готово.
 function windowBackground() {
-  return nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff';
+  return nativeTheme.shouldUseDarkColors ? '#282828' : '#fbf1c7';
+}
+
+/**
+ * Полоса заголовка окон настроек и галереи.
+ *
+ * Кнопки сворачивания и закрытия рисует Windows, а фон полосы задаём мы:
+ * нативная рамка красит полосу системным акцентом, и на тёмной теме она
+ * выглядит чужой светлой плашкой поверх окна. Цвета — те же --ui-bg и
+ * --ui-ink темы, что у содержимого, поэтому полоса не видна как отдельная.
+ */
+function titleBarOverlay() {
+  const dark = nativeTheme.shouldUseDarkColors;
+  return {
+    color: dark ? '#282828' : '#fbf1c7',
+    symbolColor: dark ? '#ebdbb2' : '#3c3836',
+    height: 40,
+  };
+}
+
+let overlayRefreshBound = false;
+
+/** Системная тема сменилась на ходу: полоса заголовка идёт за содержимым. */
+function bindTitleBarOverlayRefresh() {
+  if (overlayRefreshBound) return;
+  overlayRefreshBound = true;
+  nativeTheme.on('updated', () => {
+    const overlay = titleBarOverlay();
+    for (const win of [settingsWin, galleryWin]) {
+      if (win && !win.isDestroyed()) win.setTitleBarOverlay(overlay);
+    }
+  });
+}
+
+/** Выбор темы из настроек: system следует за ОС, иначе фиксируем сторону. */
+function applyTheme() {
+  nativeTheme.themeSource = store.getSettings().theme || 'system';
 }
 
 function openSettings() {
+  bindTitleBarOverlayRefresh();
   if (settingsWin && !settingsWin.isDestroyed()) {
     settingsWin.show();
     settingsWin.focus();
@@ -901,6 +986,8 @@ function openSettings() {
     autoHideMenuBar: true,
     roundedCorners: true,
     thickFrame: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarOverlay(),
     show: false,
     backgroundColor: windowBackground(),
     webPreferences: {
@@ -927,6 +1014,7 @@ function openSettings() {
 
 /** Открывает историю файлов отдельным окном по запросу, не создавая main window. */
 function openGallery() {
+  bindTitleBarOverlayRefresh();
   if (galleryWin && !galleryWin.isDestroyed()) {
     galleryWin.show();
     galleryWin.focus();
@@ -944,6 +1032,8 @@ function openGallery() {
     autoHideMenuBar: true,
     roundedCorners: true,
     thickFrame: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarOverlay(),
     show: false,
     backgroundColor: windowBackground(),
     webPreferences: {
@@ -980,7 +1070,7 @@ function applyLogin(s) {
  * как работающую.
  */
 function applyHotkeys() {
-  const { hotkey, imageHotkey, recordHotkey } = store.getSettings();
+  const { hotkey, imageHotkey, recordHotkey, pauseHotkey } = store.getSettings();
   globalShortcut.unregisterAll();
   const applied = {
     hotkey: takeHotkey(hotkey, () => shoot('link')),
@@ -991,6 +1081,14 @@ function applyHotkeys() {
       if (recording) stopRecording();
       else startRecording();
     }),
+    // Пауза — отдельная, необязательная: пустая значит «только с панели».
+    pauseHotkey: pauseHotkey
+      ? takeHotkey(pauseHotkey, () => {
+          if (!recording) return;
+          if (recordingPaused) resumeRecording();
+          else pauseRecording();
+        })
+      : true,
   };
   buildTrayMenu();
   return applied;
@@ -1052,12 +1150,13 @@ function registerIpc() {
     // Три комбинации на одну клавишу не займутся. Проверка живёт в store,
     // потому что настройки пишутся ещё и из командной строки, и правило
     // должно быть одно.
-    const keys = ['hotkey', 'imageHotkey', 'recordHotkey'];
+    const keys = ['hotkey', 'imageHotkey', 'recordHotkey', 'pauseHotkey'];
     const before = store.getSettings();
     let next = store.setSettings(patch || {});
     // Язык поменяли: главный процесс переводит вслух, трей и меню должны
     // заговорить на нём же сразу, а не после перезапуска.
     if (next.lang !== getLang()) setLang(next.lang);
+    if (patch && patch.theme !== undefined) applyTheme();
     // Файл снова читается и пишется, значит поломки больше нет: баннер в
     // окне и строка об ошибке в трее не должны жить вечно после первого же
     // сохранения. Функция была объявлена и нигде не вызывалась.
@@ -1089,11 +1188,20 @@ function registerIpc() {
       hotkeyApplied: applied.hotkey,
       imageHotkeyApplied: applied.imageHotkey,
       recordHotkeyApplied: applied.recordHotkey,
+      pauseHotkeyApplied: applied.pauseHotkey,
     };
   });
   handle('puuush:get-history', () => store.getHistory());
   handle('puuush:show-gallery', () => { openGallery(); return true; });
+  handle('puuush:shoot', (_e, mode) => {
+    shoot(mode === 'image' ? 'image' : 'link');
+    return true;
+  });
   const galleryId = (entry) => `${entry.at || 0}|${entry.url || ''}|${entry.file || ''}`;
+  handle('puuush:open-shots-dir', async () => {
+    const reason = await shell.openPath(store.shotsDir());
+    return !reason;
+  });
   handle('puuush:get-gallery', () => {
     galleryEntries.clear();
     const history = store.getHistory().filter((entry) => entry && typeof entry === 'object');
@@ -1124,6 +1232,9 @@ function registerIpc() {
 
     const entries = [];
     const seenFiles = new Set();
+    // Миниатюры в payload — только самым свежим: дальше файлы отдаёт
+    // локальный сервер самим файлом, а не base64 на каждый в IPC.
+    let thumbBudget = 50;
     const addEntry = (entry, file, fallbackAt = 0) => {
       const resolved = file ? path.resolve(file) : '';
       const ext = path.extname(file || '').toLowerCase();
@@ -1132,7 +1243,7 @@ function registerIpc() {
       const exists = !!resolved && fs.existsSync(resolved);
       const id = entry ? galleryId(entry) : `local:${Math.round(fallbackAt)}:${resolved}`;
       let thumbnail = '';
-      if (exists && image && ext !== '.gif') {
+      if (exists && image && ext !== '.gif' && thumbBudget > 0) {
         try {
           const preview = nativeImage.createFromPath(resolved);
           if (!preview.isEmpty()) {
@@ -1144,6 +1255,7 @@ function registerIpc() {
               wide ? { width: 480, quality: 'good' } : { height: 480, quality: 'good' }
             );
             thumbnail = fitted.toJPEG(78).toString('base64');
+            thumbBudget -= 1;
           }
         } catch (e) {
           /* картинка остаётся доступна через файл или ссылку */
@@ -1161,11 +1273,13 @@ function registerIpc() {
         thumbnail,
         mediaUrl: '',
         host: entry && typeof entry.host === 'string' ? entry.host : '',
+        temp: !!(entry && entry.temp),
+        expiresAt: entry && entry.expiresAt ? entry.expiresAt : null,
       });
       if (resolved) seenFiles.add(resolved);
     };
 
-    for (const local of localFiles.slice(0, 50)) {
+    for (const local of localFiles) {
       const resolved = path.resolve(local.file);
       addEntry(byFile.get(resolved) || null, resolved, local.at);
     }
@@ -1176,15 +1290,18 @@ function registerIpc() {
     }
 
     entries.sort((a, b) => b.at - a.at);
-    const recent = entries.slice(0, 50);
+    // Записи отдаём все: поиск и сетка видят всю историю. Файлом через
+    // локальный сервер идут видео, gif и картинки без миниатюры (старше
+    // первых пятидесяти) — галерея их показывает и открывает с того же URL.
     if (localServer) {
-      for (const item of recent) {
-        if (!item.exists || (item.kind !== 'video' && item.kind !== 'gif')) continue;
+      for (const item of entries) {
+        if (!item.exists) continue;
+        if (item.kind !== 'video' && item.kind !== 'gif' && item.thumbnail) continue;
         const media = localServer.add(item.file);
         if (media) item.mediaUrl = media.url;
       }
     }
-    return recent;
+    return { items: entries, total: entries.length };
   });
   handle('puuush:gallery-action', async (event, id, action) => {
     const indexed = galleryEntries.get(String(id));
@@ -1546,12 +1663,15 @@ if (cliIdx !== -1 || testIdx !== -1) {
     app.whenReady().then(async () => {
       registerIpc();
 
+      // Первый запуск определяем до чтения настроек: файла ещё нет.
+      const firstRun = !fs.existsSync(path.join(app.getPath('userData'), 'settings.json'));
       // Настройки читаем первыми: ошибка появляется именно при чтении файла,
       // и запрос до него всегда давал пустоту.
       const s = store.getSettings();
       // Язык включаем до первой строки, которую человек прочитает: трей,
       // меню и уведомления.
       setLang(s.lang);
+      applyTheme();
       const broken = store.brokenReason();
       if (broken) {
         noteError(broken);
@@ -1592,6 +1712,13 @@ if (cliIdx !== -1 || testIdx !== -1) {
 
       applyHotkeys();
       applyLogin(s);
+
+      if (firstRun) {
+        // Тихое приложение в трее никто не находит: один раз показываем
+        // настройки и плашку с главным хоткеем, дальше — тишина как задумано.
+        showToast(t('toast.firstRun', { hotkey: prettyHotkey(s.hotkey) }));
+        openSettings();
+      }
 
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {

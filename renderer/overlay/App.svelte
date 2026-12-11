@@ -4,6 +4,7 @@
    * прямоугольник.
    */
   import Keys from '../shared/Keys.svelte';
+  import { Notice } from '@monos/ui';
   import { setLang, t } from '../shared/i18n.js';
 
   /** Снимок экрана и его размер в пикселях. */
@@ -13,6 +14,11 @@
   let ready = false;
   /** Верх рабочей области: под строкой меню, а не у самого края экрана. */
   let workTop = 0;
+  /** Рамка сейчас двигается с клавиатуры, а не мышью. */
+  let fromKeyboard = false;
+  /** Фокус только у окна под курсором: остальные экраны показывают ту же
+      картинку, но ключи в них не работают — пилюлю там не показываем. */
+  let focused = true;
 
   /** Выделение: начало, конец и готовый прямоугольник. */
   let start = null;
@@ -52,10 +58,14 @@
     };
   }
 
-  window.puuush.onFrame(({ dataUrl, width, height, lang: frameLang, workTop: topEdge }) => {
+  window.puuush.onFrame(({ dataUrl, width, height, lang: frameLang, workTop: topEdge, focused: isFocused }) => {
     // Язык окна едет вместе со снимком: окно открывается на секунды, и
     // отдельный запрос за языком успел бы прийти позже первого кадра.
-    if (frameLang) setLang(frameLang);
+    if (frameLang) {
+      setLang(frameLang);
+      document.documentElement.lang = frameLang;
+    }
+    if (typeof isFocused === 'boolean') focused = isFocused;
     W = width;
     H = height;
     workTop = topEdge || 0;
@@ -70,6 +80,7 @@
   // сторону, и работает на трекпадах без нажатия.
   function onMouseDown(event) {
     if (event.button !== 0) return;
+    fromKeyboard = false;
     // Без этого Chromium на Windows начинает нативное перетаскивание картинки:
     // mousemove и mouseup перестают приходить, рамка не растёт, и работал
     // только пробел, которому мышь не нужна.
@@ -133,10 +144,48 @@
     confirm(box);
   }
 
+  /**
+   * Область с клавиатуры: стрелки двигают рамку, Shift+стрелки тянут правый
+   * нижний угол, Alt+стрелки — по одному пикселю. Без мыши это единственный
+   * путь к произвольной области: Enter и пробел без неё берут весь экран.
+   */
+  function moveByKeyboard(event) {
+    if (!box) {
+      const w = Math.max(80, Math.min(480, Math.round(W * 0.6)));
+      const h = Math.max(60, Math.min(320, Math.round(H * 0.6)));
+      box = {
+        x: Math.round((W - w) / 2),
+        y: Math.round(workTop + (H - workTop - h) / 2),
+        width: w,
+        height: h,
+      };
+    }
+    fromKeyboard = true;
+    const step = event.altKey ? 1 : 10;
+    const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+    const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+    if (event.shiftKey) {
+      box = {
+        ...box,
+        width: clamp(box.width + dx, 8, W - box.x),
+        height: clamp(box.height + dy, 8, H - box.y),
+      };
+    } else {
+      box = {
+        ...box,
+        x: clamp(box.x + dx, 0, W - box.width),
+        y: clamp(box.y + dy, workTop, H - box.height),
+      };
+    }
+  }
+
   function onKeydown(event) {
     if (event.key === 'Escape') {
       event.preventDefault();
       window.puuush.submitRegion(null);
+    } else if (event.key.startsWith('Arrow')) {
+      event.preventDefault();
+      moveByKeyboard(event);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       // Рамку отправляем какой бы тонкой ни была: человек специально тянул,
@@ -146,7 +195,7 @@
       confirm(box && box.width && box.height ? box : { x: 0, y: 0, width: W, height: H });
     } else if (event.key === ' ' && !start) {
       event.preventDefault();
-      confirm({ x: 0, y: 0, width: W, height: H });
+      confirm(fromKeyboard && box ? box : { x: 0, y: 0, width: W, height: H });
     }
   }
 
@@ -163,7 +212,12 @@
 <svelte:window on:mousemove={onMouseMove} on:mouseup={onMouseUp} on:keydown={onKeydown} on:error={onError} on:dragstart|preventDefault />
 
 {#if error}
-  <div class="err">{error}</div>
+  <div class="err">
+    <Notice tone="danger">
+      <p>{error}</p>
+      <p class="mt-1">{$t('overlay.errorClose')}</p>
+    </Notice>
+  </div>
 {:else}
   {#if shotSrc}
     <!--
@@ -203,7 +257,21 @@
     </div>
   {/if}
 
-  <div class="hint" style="top: {workTop + 22}px">
-    <Keys text={box ? $t('overlay.hint.after') : $t('overlay.hint.start')} />
-  </div>
+  {#if fromKeyboard && box}
+    <div class="sr-only" aria-live="polite">
+      {Math.round(box.x)}, {Math.round(box.y)}, {Math.round(box.width)} × {Math.round(box.height)}
+    </div>
+  {/if}
+
+  {#if focused}
+    <div class="hint" style="top: {workTop + 22}px">
+      <Keys
+        text={fromKeyboard && box
+          ? $t('overlay.hint.kbd')
+          : box
+            ? $t('overlay.hint.after')
+            : $t('overlay.hint.start')}
+      />
+    </div>
+  {/if}
 {/if}

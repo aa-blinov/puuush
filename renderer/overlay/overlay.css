@@ -2,8 +2,9 @@
  * Стили окна выбора области.
  *
  * Окно прозрачное, и тело ему принадлежит целиком: киту здесь достаются
- * только токены и темы, а не базовый слой.
+ * шрифт, токены, темы и Notice для ошибки, а не базовый слой.
  */
+@import '@monos/ui/fonts.css';
 @import '@monos/ui/tokens.css';
 @import '@monos/ui/themes.css';
 
@@ -39,7 +40,7 @@ body {
 .veil {
   position: absolute;
   inset: 0;
-  background: rgb(0 0 0 / 0.45);
+  background: color-mix(in srgb, var(--ui-media) 45%, transparent);
   pointer-events: none;
 }
 
@@ -49,7 +50,9 @@ body {
   display: block;
   box-sizing: border-box;
   border: 1px solid var(--ui-ink);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 0 0 9999px rgb(0 0 0 / 0.45);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ui-media) 35%, transparent),
+    0 0 0 9999px color-mix(in srgb, var(--ui-media) 45%, transparent);
   pointer-events: none;
 }
 
@@ -88,17 +91,13 @@ body {
   pointer-events: none;
 }
 
+/* Плашка ошибки стоит по центру поверх снимка: вид ей даёт Notice кита,
+   здесь только позиция и мера. */
 .err {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  padding: 20px 26px;
-  border-radius: var(--ui-radius);
-  border: 1px solid var(--ui-danger);
-  background: color-mix(in srgb, var(--ui-bg) 94%, transparent);
-  color: var(--ui-danger-text);
-  display: block;
+  width: max-content;
   max-width: 70%;
-  text-align: center;
 }

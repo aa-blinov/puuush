@@ -1,0 +1,23 @@
+/*
+ * Шрифт, токены, темы и утилиты окна панели записи.
+ *
+ * Тело окна прозрачно и целиком принадлежит панели поверх экрана, поэтому
+ * shared app.css с непрозрачным фоном тела здесь не подходит: только то,
+ * что нужно компонентам кита внутри панели.
+ */
+@import '@monos/ui/fonts.css';
+@import '@monos/ui/tokens.css';
+@import '@monos/ui/themes.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}

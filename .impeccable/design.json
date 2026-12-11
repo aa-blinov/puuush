@@ -60,7 +60,7 @@
       "refersTo": "button-text",
       "description": "Кнопка без рамки: капс, разрядка, наведение гасит яркость.",
       "html": "<button class=\"ds-btn\">Проверить</button>",
-      "css": ".ds-btn { min-height: 28px; padding: 0 4px; background: transparent; color: #ebdbb2; border: 0; font: 500 11px/1.45 'JetBrains Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: opacity 200ms; } .ds-btn:hover { opacity: 0.7; } .ds-btn:focus-visible { outline: 2px solid #ebdbb2; outline-offset: 2px; }"
+      "css": ".ds-btn { min-height: 32px; padding: 0 12px; background: #ebdbb2; color: #282828; border: 1px solid #ebdbb2; border-radius: 6px; font: 600 11px/1.45 'Medeo Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: opacity 200ms; } .ds-btn:hover { opacity: 0.85; } .ds-btn:focus-visible { outline: 2px solid #ebdbb2; outline-offset: 2px; }"
     },
     {
       "name": "Underline Field",
@@ -68,7 +68,7 @@
       "refersTo": "field-underline",
       "description": "Поле без рамки: только нижняя линия.",
       "html": "<input class=\"ds-field\" placeholder=\"https://media.example.com\">",
-      "css": ".ds-field { height: 32px; width: 100%; padding: 0; background: transparent; color: #ebdbb2; border: 0; border-bottom: 1px solid #928374; font: 13px 'JetBrains Mono', monospace; caret-color: #ebdbb2; } .ds-field::placeholder { color: #a89984; } .ds-field:focus-visible { outline: none; border-bottom-color: #ebdbb2; box-shadow: 0 1px 0 0 #ebdbb2; }"
+      "css": ".ds-field { height: 32px; width: 100%; padding: 0; background: transparent; color: #ebdbb2; border: 0; border-bottom: 1px solid #928374; font: 13px 'Medeo Mono', monospace; caret-color: #ebdbb2; } .ds-field::placeholder { color: #a89984; } .ds-field:focus-visible { outline: none; border-bottom-color: #ebdbb2; box-shadow: 0 1px 0 0 #ebdbb2; }"
     },
     {
       "name": "Status Tag",
@@ -76,7 +76,7 @@
       "refersTo": "tag",
       "description": "Статусная метка: готов, ок, ошибка, в работе.",
       "html": "<span class=\"ds-tag ds-tag-ok\">готов</span>",
-      "css": ".ds-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid #504945; border-radius: 6px; color: #a89984; font: 500 10px/1 'JetBrains Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; } .ds-tag-ok { color: #b8bb26; border-color: #b8bb26; } .ds-tag-bad { color: #ff8a7a; border-color: #ff8a7a; }"
+      "css": ".ds-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid #504945; border-radius: 6px; color: #a89984; font: 500 10px/1 'Medeo Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; } .ds-tag-ok { color: #b8bb26; border-color: #b8bb26; } .ds-tag-bad { color: #ff8a7a; border-color: #ff8a7a; }"
     },
     {
       "name": "Overlay Hint",
@@ -84,7 +84,7 @@
       "refersTo": "overlay-pill",
       "description": "Пилюля подсказки поверх выбора области.",
       "html": "<div class=\"ds-pill\"><kbd>Enter</kbd> подтвердить, <kbd>Esc</kbd> отменить</div>",
-      "css": ".ds-pill { padding: 8px 12px; border-radius: 6px; border: 1px solid #504945; background: rgba(40, 40, 40, 0.94); color: #ebdbb2; font: 12px/1.5 'JetBrains Mono', monospace; white-space: nowrap; } .ds-pill kbd { font: 600 11px/1 'JetBrains Mono', monospace; padding: 3px 6px; margin: 0 1px; border-radius: 6px; border: 1px solid #928374; background: #3c3836; color: #ebdbb2; }"
+      "css": ".ds-pill { padding: 8px 12px; border-radius: 6px; border: 1px solid #504945; background: rgba(40, 40, 40, 0.94); color: #ebdbb2; font: 12px/1.5 'Medeo Mono', monospace; white-space: nowrap; } .ds-pill kbd { font: 600 11px/1 'Medeo Mono', monospace; padding: 3px 6px; margin: 0 1px; border-radius: 6px; border: 1px solid #928374; background: #3c3836; color: #ebdbb2; }"
     }
   ],
   "narrative": {
@@ -92,7 +92,7 @@
     "overview": "Скриншот уходит туда же, где лежат заметки monos: тёплая бумага, чернила и одна моноширинная гарнитура. Приложение живёт в трее и появляется на секунды, поэтому оно выглядит как часть той же линейки. Тёмная тема основная, светлая идёт по системе.",
     "keyCharacteristics": [
       "тёплые фоны и чернила, без чистого белого и чистого чёрного",
-      "один шрифт на всё окно: JetBrains Mono",
+      "один шрифт на всё окно: Medeo Mono",
       "метки капсом с разрядкой, основной текст обычного регистра",
       "плоско в покое: тени не используются",
       "состояние показывается цветом и текстом сразу"
@@ -100,7 +100,7 @@
     "rules": [
       { "name": "The Warm Ground Rule", "body": "Фоны тёплые по построению. Чистые #ffffff и #000000 в окнах не появляются.", "section": "colors" },
       { "name": "The Contrast Floor Rule", "body": "Текст не ниже 4.5:1, подчёркивание полей и кольцо фокуса не ниже 3:1 (WCAG 1.4.11).", "section": "colors" },
-      { "name": "The One Face Rule", "body": "Окно не смешивает гарнитуры. Все тексты JetBrains Mono.", "section": "typography" },
+      { "name": "The One Face Rule", "body": "Окно не смешивает гарнитуры. Все тексты Medeo Mono.", "section": "typography" },
       { "name": "The Flat-By-Default Rule", "body": "Окна плоские всегда. Отделяет рамка или смена цвета.", "section": "elevation" }
     ],
     "dos": [
@@ -112,7 +112,7 @@
     "donts": [
       "Don't вводить залитые, рамочные или таблеточные кнопки.",
       "Don't ставить тени в покое.",
-      "Don't использовать системный шрифт вместо JetBrains Mono.",
+      "Don't использовать системный шрифт вместо Medeo Mono.",
       "Don't красить функциональные цвета ради украшения.",
       "Don't брать чистый белый или чистый чёрный для фона окна."
     ]

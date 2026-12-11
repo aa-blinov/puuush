@@ -81,8 +81,9 @@ with the matching section of `CHANGELOG.md` as the body.
   the package without any windows at all.
 - **The kit is not on npm.** It is installed from its repository, and
   `npm ci` fetches it from there. Its components are Svelte sources, so the
-  Tailwind config has to scan `node_modules/@monos/ui/src` as well, or the
-  classes of the components never reach the stylesheet.
+  Tailwind config has to scan `node_modules/@monos/ui/src/**/*.{svelte,js}`
+  as well (the kit's `.js` helpers carry class names too), or the classes of
+  the components never reach the stylesheet.
 - **A preload in a sandboxed window cannot read the disk.** It gets
   `electron` and a handful of Node modules, and nothing else. Data for the
   renderer comes over IPC.
@@ -90,7 +91,7 @@ with the matching section of `CHANGELOG.md` as the body.
   `src/locales/en.json` and `src/locales/ru.json`, и читают их и главный
   процесс, и окна. Новое слово идёт в оба файла: в тестах проверки берут
   текст из словаря, а не пишут руками.
-- **Язык по умолчанию английский**, а русский человек включает в настройках.
+- **Язык по умолчанию — по системной локали**: русская система получает русский, остальные английский; выбор в настройках перебивает.
   Выбор лежит в `settings.json` рядом с остальными, и главный процесс
   переключает язык на лету, когда окно его меняет.
 - **Сайт лежит в `site/` и публикуется сам.** Это обычные HTML и CSS без
@@ -176,10 +177,14 @@ with the matching section of `CHANGELOG.md` as the body.
   anything that does not survive the transliteration becomes a hash tail. A
   name that cannot be encoded cannot be stored.
 
-- **Settings and gallery use the native Electron frame.** Leave the titlebar
-  available so the whole top edge moves the window and Windows draws the app
-  icon and window controls. The windows call `setMenu(null)` and hide the menu
-  bar; do not put a web titlebar in front of the native one.
+- **Settings and gallery keep the native frame with a themed titlebar
+  overlay.** Windows draws the caption buttons; the strip is tinted to the
+  theme background (`titleBarOverlay` in main.js, recoloured when the
+  system theme changes), because the native caption colour is the system
+  accent and reads as a foreign light band over the dark theme. A fixed
+  `.window-drag` strip at the top moves the window. The windows call
+  `setMenu(null)` and hide the menu bar; do not put a web titlebar in front
+  of the overlay.
 
 ## Style / safety rails
 

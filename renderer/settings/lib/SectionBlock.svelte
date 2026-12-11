@@ -1,22 +1,30 @@
 <script>
   /**
-   * Раздел окна настроек: карточка с заголовком и содержимым.
+   * Раздел окна настроек: карточка кита с заголовком и содержимым.
    *
-   * Разделы рисуются карточками поверхности с волосяной границей темы и
-   * мягкой тенью покоя — линия-разделитель между ними не нужна, карточка
-   * уже отделяет блок. Отступы взяты из шкалы кита: roomy внутри карточки,
-   * comfortable между заголовком и первым полем.
+   * Поверхность, граница и тень покоя — Card кита; приложение добавляет
+   * только заголовок раздела и ритм: отступ между разделами из шкалы кита
+   * (section), между заголовком и первым полем (comfortable).
    */
+  import { Card } from '@monos/ui';
+
   export let title = '';
   /** Первый раздел страницы: над ним и так отступ шапки, карточка одна. */
   export let first = false;
 </script>
 
 <section class={first ? '' : 'mt-section'}>
-  <div class="rounded-ui border border-line bg-surface p-roomy shadow-rest">
-    <h2 class="text-whisper font-medium uppercase tracking-widest text-ink-soft">{title}</h2>
+  <Card padding="lg">
+    <div class="flex items-start justify-between gap-3">
+      <h2 class="text-whisper font-medium uppercase tracking-widest text-ink-soft">{title}</h2>
+      {#if $$slots.actions}
+        <div class="flex shrink-0 items-center gap-3">
+          <slot name="actions" />
+        </div>
+      {/if}
+    </div>
     <div class="mt-comfortable space-y-comfortable">
       <slot />
     </div>
-  </div>
+  </Card>
 </section>

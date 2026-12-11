@@ -11,6 +11,6 @@ export default {
   presets: [preset],
   content: [
     './renderer/**/*.{svelte,js,html}',
-    './node_modules/@monos/ui/src/**/*.svelte',
+    './node_modules/@monos/ui/src/**/*.{svelte,js}',
   ],
 };

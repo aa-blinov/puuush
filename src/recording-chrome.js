@@ -119,9 +119,11 @@ class RecordingChrome {
   createPanel(box) {
     const width = PANEL_WIDTH;
     const height = PANEL_HEIGHT;
-    const x = Math.round(box.x + (box.width - width) / 2);
-    // Панель висит внутри области: у записи региона низ кадра и есть низ
+    // Правый нижний угол, а не центр: по центру низа экрана живут контролы
+    // созвонных приложений, и панель их накрывала ровно во время встречи.
+    // Внутри области панель остаётся: у записи региона низ кадра и есть низ
     // области, и уезжать за её край панель не должна.
+    const x = Math.round(box.x + box.width - width - 12);
     const y = Math.round(box.y + box.height - height - 12);
     const win = new BrowserWindow({
       x,

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('puuush', {
   getGallery: () => ipcRenderer.invoke('puuush:get-gallery'),
   galleryAction: (id, action) => ipcRenderer.invoke('puuush:gallery-action', id, action),
   openGallery: () => ipcRenderer.invoke('puuush:show-gallery'),
+shoot: (mode) => ipcRenderer.invoke('puuush:shoot', mode),
   clearHistory: () => ipcRenderer.invoke('puuush:clear-history'),
   hosts: () => ipcRenderer.invoke('puuush:hosts'),
   displays: () => ipcRenderer.invoke('puuush:displays'),
@@ -38,6 +39,7 @@ contextBridge.exposeInMainWorld('puuush', {
 
   // --- файлы и загрузка ---
   chooseDir: () => ipcRenderer.invoke('puuush:choose-dir'),
+openShotsDir: () => ipcRenderer.invoke('puuush:open-shots-dir'),
   uploadFile: (filePath) => ipcRenderer.invoke('puuush:upload-file', filePath),
   uploadClipboardImage: () => ipcRenderer.invoke('puuush:upload-clipboard-image'),
   onProgress: (cb) => ipcRenderer.on('puuush:progress', (_e, payload) => cb(payload)),

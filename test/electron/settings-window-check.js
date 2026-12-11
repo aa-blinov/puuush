@@ -16,7 +16,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
 
 const SRC = path.join(__dirname, '..', '..', 'src');
 const VERSION = require('../../package.json').version;
@@ -47,6 +47,9 @@ app.whenReady().then(async () => {
   // Свой каталог данных: проверка не должна трогать настройки человека.
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-settings-'));
   app.setPath('userData', ud);
+  // Язык по умолчанию теперь по системной локали; тесту нужен детерминированный
+  // английский старт, поэтому сеем его явно до первого чтения настроек.
+  fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ lang: 'en' }));
 
   const store = require(path.join(SRC, 'store.js'));
   const { HOSTS } = require(path.join(SRC, 'upload.js'));
@@ -81,6 +84,11 @@ app.whenReady().then(async () => {
     title: 'puuush',
     icon: path.join(SRC, '..', 'assets', 'icon.ico'),
     autoHideMenuBar: true,
+    // Как в main.js: кнопки окна рисует Windows, фон полосы — цвет темы.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: nativeTheme.shouldUseDarkColors
+      ? { color: '#282828', symbolColor: '#ebdbb2', height: 40 }
+      : { color: '#fbf1c7', symbolColor: '#3c3836', height: 40 },
     webPreferences: {
       preload: path.join(SRC, 'preload.js'),
       contextIsolation: true,
@@ -138,15 +146,36 @@ app.whenReady().then(async () => {
   step(pageChrome.galleryRight, 'версия и галерея выровнены вправо', String(pageChrome.galleryRight));
   step(pageChrome.gallery && !pageChrome.historySection,
     'галерея доступна из настроек без второго блока истории', String(pageChrome.gallery));
+  step(await run(`(function () {
+    var els = document.querySelectorAll('header button, header .app-version');
+    var last = els[els.length - 1];
+    return !!last && last.tagName === 'BUTTON' && last.textContent.trim() === 'Open gallery';
+  })()`), 'Open gallery — самый правый элемент шапки', '');
+  await run(`(function () {
+    var b = Array.from(document.querySelectorAll('header button'))
+      .find((x) => x.textContent.trim() === 'Shortcuts');
+    if (b) b.click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 700));
+  step(await run(`!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes('Shift')`),
+    'диалог горячих клавиш показывает комбинации', '');
+  await run(`(function () {
+    var b = Array.from(document.querySelectorAll('[role="dialog"] button'))
+      .find((x) => x.textContent.trim() === 'Close');
+    if (b) b.click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 400));
   step(pageChrome.actionsRight, 'кнопки действий стоят справа', String(pageChrome.actionsRight));
-  step(pageChrome.dots === 0, 'в настройках нет декоративных точек', String(pageChrome.dots));
+  // Круглые точки в окне только функциональные: статус-бейдж внизу и
+  // warning-Notice у хостинга (свежий профиль без своего сервера).
+  step(pageChrome.dots === 2, 'точки только у статуса и предупреждения', String(pageChrome.dots));
 
   // --- нативная рамка окна и ритм разделов ----------------------------
   const chrome = await run(`(function () {
     var sections = Array.from(document.querySelectorAll('main > section'));
     var second = sections[1] || null;
     var separator = second ? second.querySelector('[role="separator"]') : null;
-    var content = second ? second.querySelector('h2 + div') : null;
+    var content = second ? second.querySelector('.mt-comfortable') : null;
     return {
       sections: sections.length,
       separators: document.querySelectorAll('main > section [role="separator"]').length,
@@ -155,14 +184,22 @@ app.whenReady().then(async () => {
       contentGap: content ? parseFloat(getComputedStyle(content).marginTop) : -1
     };
   })()`);
-  step(win.getBounds().height > win.getContentBounds().height,
-    'окно использует системную рамку и кнопки Windows', `${win.getBounds().height}/${win.getContentBounds().height}`);
+  // Оверлей заголовка рисуется поверх контента (в отличие от нативной рамки,
+  // где контент уже окна), а тянет окно полоса .window-drag сверху страницы.
+  step(win.getContentBounds().height === win.getBounds().height,
+    'оверлей заголовка поверх контента', `${win.getBounds().height}/${win.getContentBounds().height}`);
+  step(await run(`(function () {
+    var el = document.querySelector('.window-drag');
+    return !!el && getComputedStyle(el).webkitAppRegion === 'drag';
+  })()`), 'верхняя полоса тянет окно');
   step(win.getTitle() === 'puuush — settings' && win.isMenuBarVisible() === false,
     'переведённый заголовок окна и отсутствие строки меню', win.getTitle());
-  step(chrome.separators === chrome.sections - 1, 'между разделами одна линия', chrome.separators + '/' + chrome.sections);
-  step(chrome.sectionGap === 32 && chrome.separatorGap === 24 && chrome.contentGap === 16,
+  // Разделы — карточки (1.8.2): поверхность отделяет блок, линии-разделителя
+  // между ними нет; ритм — отступ секции 32 и заголовка от полей 16 по шкале кита.
+  step(chrome.separators === 0, 'разделы-карточки без линий-разделителей', chrome.separators + '/' + chrome.sections);
+  step(chrome.sectionGap === 32 && chrome.contentGap === 16,
     'вертикальный ритм разделов по шкале кита',
-    [chrome.sectionGap, chrome.separatorGap, chrome.contentGap].join('/'));
+    [chrome.sectionGap, chrome.contentGap].join('/'));
 
   // --- поле хоткея и список хостингов -------------------------------
   const start = await run(`(function () {
@@ -429,12 +466,13 @@ app.whenReady().then(async () => {
   );
 
   const buttons = await run(
-    `Array.from(document.querySelectorAll('[role="group"] button')).map((b) => b.textContent.trim())`
+    `Array.from(document.querySelectorAll('[role="group"][aria-label] button')).map((b) => b.textContent.trim())`
   );
-  step(buttons.length === 2, 'переключатель языка на месте', JSON.stringify(buttons));
+  step(buttons[0] === 'English' && buttons[1] === 'Русский',
+    'переключатель языка на месте (дальше сегменты темы)', JSON.stringify(buttons));
 
   await run(`(function () {
-    var b = Array.from(document.querySelectorAll('[role="group"] button'))
+    var b = Array.from(document.querySelectorAll('[role="group"][aria-label] button'))
       .find((x) => x.textContent.trim() === 'Русский');
     if (b) b.click();
   })()`);
@@ -454,7 +492,7 @@ app.whenReady().then(async () => {
 
   // Обратно на английский: окно не должно остаться в прошлом языке.
   await run(`(function () {
-    var b = Array.from(document.querySelectorAll('[role="group"] button'))
+    var b = Array.from(document.querySelectorAll('[role="group"][aria-label] button'))
       .find((x) => x.textContent.trim() === 'English');
     if (b) b.click();
   })()`);

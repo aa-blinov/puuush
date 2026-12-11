@@ -11,9 +11,9 @@
 
   export let text = '';
 
-  const KEYS = { confirm: 'Enter', cancel: 'Esc', space: 'Space' };
+  const KEYS = { confirm: 'Enter', cancel: 'Esc', space: 'Space', arrows: '←↑↓→' };
 
-  $: parts = text.split(/(\{confirm\}|\{cancel\}|\{space\})/).filter(Boolean);
+  $: parts = text.split(/(\{confirm\}|\{cancel\}|\{space\}|\{arrows\})/).filter(Boolean);
 </script>
 
 {#each parts as part}

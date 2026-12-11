@@ -18,6 +18,7 @@ const RECORD_AREAS = ['screen', 'region', 'all'];
 const RECORD_FORMATS = ['video', 'gif'];
 const RECORD_FPS = [30, 60];
 const RECORD_GAINS = [1, 1.5, 2];
+const THEMES = ['system', 'light', 'dark'];
 
 const DEFAULTS = {
   hotkey: 'CommandOrControl+Shift+S',
@@ -26,6 +27,7 @@ const DEFAULTS = {
   imageHotkey: 'CommandOrControl+Shift+P', // картинка в буфер, без загрузки
   // Не Ctrl+Shift+R: в браузере это жёсткая перезагрузка страницы.
   recordHotkey: 'CommandOrControl+Shift+M', // запись экрана со звуком
+  pauseHotkey: '', // пусто — пауза только с панели записи
   host: 'auto', // auto | own | s3 | catbox | litterbox | x0 | uguu | pomf2
   // Порядок облачных хостингов, измеренный на этой машине. Пусто — порядок
   // по умолчанию. Регион меняет задержку, поэтому порядок не зашит.
@@ -46,6 +48,7 @@ const DEFAULTS = {
   saveDir: '', // пусто -> Pictures/puuush
   launchAtLogin: false, // только macOS и Windows; на Linux Electron это не умеет
   lang: 'en', // язык интерфейса; русский включается в настройках
+  theme: 'system', // оформление: за системой, светлое или тёмное
   recordMicrophone: true, // микрофон в записи
   recordSystemAudio: true, // системный звук в записи (где система умеет)
   recordAllScreens: false, // совместимость со старыми настройками
@@ -182,6 +185,16 @@ function brokenReason() {
   return settingsBroken ? `${settingsBroken.name} ${t(settingsBroken.key, settingsBroken.vars)}` : null;
 }
 
+/** Язык по умолчанию — по системной локали: русская система получает русский. */
+function systemLang() {
+  try {
+    const loc = app && typeof app.getLocale === 'function' ? app.getLocale() : '';
+    return loc && loc.toLowerCase().startsWith('ru') ? 'ru' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 function getSettings() {
   const saved = readJson('settings.json', {}, validSettings);
   const merged = { ...DEFAULTS, ...saved };
@@ -201,7 +214,8 @@ function getSettings() {
   if (!RECORD_FORMATS.includes(merged.recordFormat)) merged.recordFormat = DEFAULTS.recordFormat;
   if (!RECORD_FPS.includes(Number(merged.recordFps))) merged.recordFps = DEFAULTS.recordFps;
   if (!RECORD_GAINS.includes(Number(merged.recordMicGain))) merged.recordMicGain = DEFAULTS.recordMicGain;
-  if (!LANGS.includes(merged.lang)) merged.lang = DEFAULTS.lang;
+  if (!LANGS.includes(merged.lang)) merged.lang = systemLang();
+  else if (!saved.lang) merged.lang = systemLang();
   // Перенос: Ctrl+Shift+R был дефолтом записи, но в браузере это жёсткая
   // перезагрузка страницы, нужнее записи. Старый сохранённый дефолт едет на новый.
   if (saved.recordHotkey === 'CommandOrControl+Shift+R') merged.recordHotkey = DEFAULTS.recordHotkey;
@@ -244,7 +258,8 @@ const SETTING_TYPES = {
   hotkey: 'string', imageHotkey: 'string', recordHotkey: 'string',
   hostOrder: 'array',
   host: 'string', saveDir: 'string',
-  lang: 'string', openAfterUpload: 'boolean', keepLocalCopy: 'boolean', launchAtLogin: 'boolean',
+  lang: 'string', theme: 'string', pauseHotkey: 'string',
+  openAfterUpload: 'boolean', keepLocalCopy: 'boolean', launchAtLogin: 'boolean',
   recordMicrophone: 'boolean', recordSystemAudio: 'boolean', recordAllScreens: 'boolean',
   recordScreen: 'string', recordMaxSeconds: 'number',
   recordTarget: 'string', recordMicGain: 'number',
@@ -263,7 +278,7 @@ const SETTING_TYPES = {
  * запись могла получить ту же комбинацию, что и снимок.
  */
 function checkHotkeys(next) {
-  const keys = ['hotkey', 'imageHotkey', 'recordHotkey'];
+  const keys = ['hotkey', 'imageHotkey', 'recordHotkey', 'pauseHotkey'];
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       if (next[keys[i]] && next[keys[i]] === next[keys[j]]) {
@@ -298,7 +313,8 @@ function checkPatch(patch) {
       (key !== 'recordArea' || RECORD_AREAS.includes(value)) &&
       (key !== 'recordFormat' || RECORD_FORMATS.includes(value)) &&
       (key !== 'recordFps' || RECORD_FPS.includes(Number(value))) &&
-      (key !== 'lang' || LANGS.includes(value));
+      (key !== 'lang' || LANGS.includes(value)) &&
+      (key !== 'theme' || THEMES.includes(value));
     if (!ok) throw new Error(t('store.badValue', { key }));
   }
 }
