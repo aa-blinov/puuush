@@ -4,7 +4,7 @@
   "engines": {
     "node": ">=22"
   },
-  "description": "Screenshot a region -> upload -> link in the clipboard",
+  "description": "Screenshot of a screen region, upload, link in the clipboard. Electron client and own server on Node.",
   "homepage": "https://github.com/aa-blinov/puuush",
   "main": "src/main.js",
   "author": {
@@ -89,7 +89,7 @@
       "category": "Utility",
       "icon": "assets/icon.png",
       "maintainer": "aa-blinov",
-      "synopsis": "Screenshot a region and the link in the clipboard",
+      "synopsis": "Screenshot of a screen region, upload, link in the clipboard",
       "syncDesktopName": true
     },
     "publish": [
