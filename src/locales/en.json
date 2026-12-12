@@ -486,5 +486,12 @@
   "editor.hint.select": "Click a mark to move it, Del removes it.",
   "editor.loading": "Loading…",
   "ui.check.editor": "Open the editor after selecting an area",
-  "ui.hint.editor": "Draw arrows, add text, hide secrets with pixels and crop before the screenshot is sent. Enter sends, Esc discards."
+  "ui.hint.editor": "Draw arrows, add text, hide secrets with pixels and crop before the screenshot is sent. Enter sends, Esc discards.",
+  "rec.frame.recording": "REC",
+  "rec.frame.paused": "Paused",
+  "rec.frame.error": "MediaRecorder stopped with an error",
+  "rec.notFinished": "MediaRecorder did not finish",
+  "rec.panel.pause": "Pause",
+  "rec.panel.resume": "Resume",
+  "rec.panel.stop": "Stop"
 }

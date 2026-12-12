@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Мост галереи для проверки: данные здесь, а не в главном процессе, чтобы
- * окно проверялось само по себе. Задержка в getGallery нужна, чтобы тест
- * успел увидеть скелетоны загрузки.
+ * The gallery bridge for the check: the data is here, not in the main process,
+ * so the window is checked on its own. The delay in getGallery is needed so
+ * the test has time to see the loading skeletons.
  */
 const { contextBridge } = require('electron');
 

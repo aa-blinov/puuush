@@ -1,9 +1,11 @@
 /*
- * Шрифт, токены, темы и утилиты окна панели записи.
+ * The font, the tokens, the themes and the utilities of the recording panel
+ * window.
  *
- * Тело окна прозрачно и целиком принадлежит панели поверх экрана, поэтому
- * shared app.css с непрозрачным фоном тела здесь не подходит: только то,
- * что нужно компонентам кита внутри панели.
+ * The body of the window is transparent and belongs entirely to the panel
+ * over the screen, so the shared app.css with the opaque ground of the body
+ * does not do here: only what the components of the kit need inside the
+ * panel.
  */
 @import '@monos/ui/fonts.css';
 @import '@monos/ui/tokens.css';

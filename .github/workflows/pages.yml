@@ -1,8 +1,8 @@
 name: GitHub Pages
 
-# Сайт лежит в site/ и публикуется из того же репозитория: источник и
-# опубликованная страница рядом, и версия сайта видна в истории рядом с
-# версией приложения.
+# The site lies in site/ and is published from the same repository: the
+# source and the published page stand next to each other, and the version of
+# the site is visible in the history next to the version of the application.
 on:
   push:
     branches:
@@ -29,8 +29,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      # enablement: репозиторий ещё не был сайтом на Pages, и без этого
-      # шага workflow падал бы на «Get Pages site failed».
+      # enablement: the repository was not a site on Pages yet, and without
+      # this step the workflow would fail with "Get Pages site failed".
       - uses: actions/configure-pages@v6
         with:
           enablement: true

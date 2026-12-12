@@ -1,43 +1,61 @@
 /**
- * Страница записи.
+ * The recording page.
  *
- * Живёт в невидимом окне и делает три вещи: берёт потоки экранов, берёт
- * звук и кодирует всё в один файл.
+ * It lives in an invisible window and does three things: takes the screen
+ * streams, takes the sound and encodes everything into one file.
  *
- * Почему страница, а не главный процесс: MediaRecorder есть в Chromium, и
- * микрофон с системным звуком достаются только оттуда. Главный процесс
- * получает готовые куски файла и пишет их на диск.
+ * Why a page and not the main process: MediaRecorder is in Chromium, and
+ * the microphone with the system sound is only available from there. The
+ * main process gets the finished chunks of the file and writes them to disk.
  *
- * Несколько экранов склеиваются на canvas. Если экранов больше одного,
- * картинка ужимается до разумной ширины: холст в 5760 точек кодировать
- * дорого, а прочитать на нём всё равно ничего нельзя.
+ * Several screens are glued onto a canvas. If there is more than one,
+ * the picture is squeezed to a sensible width: encoding a canvas of 5760
+ * points is expensive, and nothing can be read on it anyway.
  */
 
 import { GifEncoder } from './gif.js';
+import en from '../../src/locales/en.json';
+import ru from '../../src/locales/ru.json';
 
 const bridge = window.puuush;
 
-/** Предельная ширина кадра записи: больше не нужно и стоит дорого. */
+const dicts = { en, ru };
+let dict = dicts.en;
+
+/**
+ * The wording of the page.
+ *
+ * The page has a few messages of its own, and they have to be in the language
+ * of the application like everything else. The language comes with the
+ * layout, because the page never sees the settings.
+ */
+function setDict(lang) {
+  dict = dicts[lang] || dicts.en;
+  document.documentElement.lang = lang || 'en';
+}
+
+/** The maximum width of the recording frame: wider is not needed and is expensive. */
 const MAX_FRAME_WIDTH = 2560;
 
 /**
- * Предел ширины для GIF.
+ * The width limit for GIF.
  *
- * На 30 кадрах кодировщик успевает с кадром 1600 точек, и рабочий стол на
- * нём остаётся читаемым. На 60 запас по времени вдвое меньше,
- * поэтому ширина снижается до 960: лучше плавный кадр без пропусков, чем
- * точная копия монитора, которую кодировщик не успевает отдавать.
+ * At 30 frames the encoder keeps up with a 1600 point frame, and the
+ * desktop stays readable on it. At 60 the margin in time is half as big,
+ * so the width drops to 960: a smooth frame without drops is better than
+ * an exact copy of the monitor the encoder cannot hand over in time.
  */
 const MAX_GIF_WIDTH_30 = 1600;
 const MAX_GIF_WIDTH_60 = 960;
 
 /**
- * Как просить микрофон.
+ * How to ask for the microphone.
  *
- * Обработку выключаем по всем трём пунктам. Chromium иначе включает
- * эхоподавление и автоматическую регулировку усиления: они срезают тихие
- * места и выравнивают голос, а на записи встречи это слышно как «пережатый»
- * звук. Частота 48 кГц и моно: голосу хватает, Opus всё равно кодирует моно.
+ * The processing is turned off in all three places. Chromium otherwise
+ * turns on echo cancellation and automatic gain: they cut the quiet
+ * places and level the voice, and on a recording of a meeting that is
+ * heard as a squeezed sound. The rate of 48 kHz and mono: enough for the
+ * voice, Opus encodes mono anyway.
  */
 const MIC_CONSTRAINTS = {
   echoCancellation: false,
@@ -48,18 +66,19 @@ const MIC_CONSTRAINTS = {
 };
 
 /**
- * Сколько бит в секунду давать видео.
+ * How many bits per second to give the video.
  *
- * Для экрана и презентации этого хватает, а час записи укладывается в
- * примерно гигабайт. Считать от размера кадра, чтобы маленький кадр не
- * занимал лишнего, а большой не превращался в кашу.
+ * For a screen and a presentation that is enough, and an hour of
+ * recording comes to roughly a gigabyte. It is computed from the size of
+ * the frame, so a small frame does not take too much and a big one does
+ * not turn into mush.
  */
 function videoBitrate(width, height, fps) {
   const bits = width * height * fps * 0.03;
   return Math.round(Math.min(6_000_000, Math.max(1_200_000, bits)));
 }
 
-/** Размер кадра записи после ужатия. Чётный: кодировщики любят чётные. */
+/** The size of the recording frame after the squeeze. Even: encoders like even sizes. */
 function frameSize(canvas, maxWidth = MAX_FRAME_WIDTH) {
   const scale = Math.min(1, maxWidth / Math.max(1, canvas.width));
   return {
@@ -70,16 +89,18 @@ function frameSize(canvas, maxWidth = MAX_FRAME_WIDTH) {
 }
 
 /**
- * Куски записи уходят в главный процесс по одному и в том же порядке, в
- * котором их отдал MediaRecorder.
+ * The chunks of the recording go to the main process one by one and in the
+ * same order in which MediaRecorder handed them over.
  *
- * Это не только экономия памяти. Последний кусок приходит после вызова
- * stop(), и если отправить его вслед за сигналом «остановлено», главный
- * процесс успеет закрыть файл раньше. Тогда запись встречи останется без
- * последнего кластера: она открывается, но обрывается на середине.
+ * This is not only about saving memory. The last chunk arrives after the
+ * call of stop(), and if it is sent right after the "stopped" signal, the
+ * main process will have closed the file earlier. Then the recording of
+ * the meeting stays without its last cluster: it opens, but breaks off
+ * in the middle.
  *
- * Цепочка обещаний держит порядок, а invoke ждёт, пока главный процесс
- * примет кусок, — это заодно не даёт IPC копить мегабайты в памяти.
+ * The chain of promises keeps the order, and invoke waits until the main
+ * process has taken the chunk — that also keeps IPC from piling up
+ * megabytes in memory.
  */
 let chunkChain = Promise.resolve();
 let chunkFailure = null;
@@ -97,12 +118,13 @@ function sendChunk(blob) {
 
 async function main() {
   const cfg = await bridge.recLayout();
+  setDict(cfg.lang);
   const layout = cfg.layout;
   const streams = [];
   const videos = [];
 
-  // Первый запрос забирает ещё и системный звук: loopback-устройство вывода
-  // отдаётся вместе с экраном, и отдельно его не достать.
+  // The first request takes the system sound as well: the loopback output
+  // device comes with the screen and cannot be got on its own.
   for (let i = 0; i < layout.displays.length; i++) {
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: cfg.fps },
@@ -117,7 +139,7 @@ async function main() {
     videos.push(v);
   }
 
-  // Микрофон: свой запрос, разрешение на него даёт главный процесс.
+  // The microphone: a request of its own, the permission for it is given by the main process.
   let mic = null;
   if (cfg.microphone) {
     mic = await navigator.mediaDevices.getUserMedia({
@@ -130,12 +152,12 @@ async function main() {
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
-  // willReadFrequently: GIF читает холст каждый кадр, и без этого признака
-  // Chromium гоняет пиксели через видеопамять и предупреждает в консоли.
+  // willReadFrequently: the GIF reads the canvas every frame, and without this
+  // flag Chromium pushes the pixels through video memory and warns in the console.
   const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: cfg.format === 'gif' });
 
-  // Кадр рисуется тогда, когда меняется картинка на экране, но не чаще,
-  // чем нужно кодировщику: лишние кадры — это лишняя работа процессора.
+  // The frame is drawn when the picture on the screen changes, but no more
+  // often than the encoder needs it: extra frames are extra processor work.
   let last = 0;
   const step = 1000 / cfg.fps;
   const draw = (now) => {
@@ -159,8 +181,8 @@ async function main() {
   };
   requestAnimationFrame(draw);
 
-  // GIF: ни MediaRecorder, ни звука. Кадры снимаются с холста и кодируются
-  // на месте, потому что браузер GIF не умеет кодировать вовсе.
+  // GIF: neither MediaRecorder nor sound. The frames are taken from the canvas
+  // and encoded on the spot, because the browser cannot encode GIF at all.
   if (cfg.format === 'gif') {
     await runGif(canvas, ctx, cfg);
     return;
@@ -168,13 +190,13 @@ async function main() {
 
   const out = canvas.captureStream(cfg.fps);
 
-  // Звук сводится в одну дорожку.
+  // The sound is mixed into one track.
   //
-  // Микрофон и системный звук — это отдельные дорожки из разных потоков.
-  // MediaRecorder умеет писать несколько дорожек, но плееры и сервисы
-  // встреч такую запись понимают через раз, а иногда играют только первую.
-  // Сведение в один поток даёт ровно то, что нужно: слышно и человека, и
-  // то, что играет на машине, в одной дорожке.
+  // The microphone and the system sound are separate tracks from different
+  // streams. MediaRecorder can write several tracks, but players and
+  // meeting services understand such a recording every other time, and
+  // sometimes play only the first. Mixing into one stream gives exactly
+  // what is needed: both the person and what plays on the machine, in one track.
   const audio = await mixAudio(streams, mic, cfg.micGain);
 
   if (audio) {
@@ -185,8 +207,8 @@ async function main() {
   const mime = pickMime();
   const options = { videoBitsPerSecond: videoBitrate(canvas.width, canvas.height, cfg.fps) };
   if (mime) options.mimeType = mime;
-  // 160 кбит/с на дорожку Opus: на 128 голос местами звучит сдавленно,
-  // а разница в размере файла за час записи невелика.
+  // 160 kbit/s per Opus track: at 128 the voice sounds squeezed in places,
+  // and the difference in file size for an hour of recording is small.
   if (out.getAudioTracks().length) options.audioBitsPerSecond = 160_000;
 
   const recorder = new MediaRecorder(out, options);
@@ -195,13 +217,13 @@ async function main() {
   };
   recorder.onerror = (e) => {
     const detail = (e && e.error && e.error.message) || (e && e.message) || '';
-    bridge.recError(detail || 'MediaRecorder остановился с ошибкой').catch(() => {});
+    bridge.recError(detail || dict['rec.frame.error']).catch(() => {});
   };
   recorder.start(1000);
 
-  // Главный процесс получает не только «пошло», но и состав звука. Так
-  // проверка может убедиться, что микрофон и системный звук действительно
-  // свелись в одну дорожку, а не остались одним микрофоном.
+  // The main process gets not only "it started" but also the makeup of the
+  // sound. That way the check can make sure the microphone and the system
+  // sound really were mixed into one track and did not stay a lone microphone.
   await bridge.recStarted({
     audioTracks: out.getAudioTracks().length,
     audioSources: audio ? audio.tracks.length : 0,
@@ -211,8 +233,8 @@ async function main() {
     systemAudio: streams.some((stream) => stream.getAudioTracks().length > 0),
   });
 
-  // Остановка приходит сообщением: главный процесс не может остановить
-  // MediaRecorder из другого процесса напрямую.
+  // The stop comes as a message: the main process cannot stop a
+  // MediaRecorder in another process directly.
   let stopping = false;
   const stopTracks = () => {
     for (const stream of streams) for (const t of stream.getTracks()) t.stop();
@@ -221,8 +243,8 @@ async function main() {
     if (audio && audio.ctx) audio.ctx.close().catch(() => {});
   };
 
-  // Пауза и продолжение: MediaRecorder умеет и то и другое сам, и на паузе
-  // куски просто не появляются. Время записи считает главный процесс.
+  // Pause and resume: MediaRecorder knows both on its own, and while paused
+  // the chunks simply do not appear. The main process counts the recording time.
   bridge.onPause(() => {
     if (recorder.state === 'recording') recorder.pause();
   });
@@ -234,12 +256,12 @@ async function main() {
     if (stopping) return;
     stopping = true;
     try {
-      // stop() только просит MediaRecorder закончить: последний dataavailable
-      // и событие stop приходят асинхронно. Ждём именно stop, иначе главный
-      // процесс закрывает файл до последнего куска.
+      // stop() only asks MediaRecorder to finish: the last dataavailable
+      // and the stop event come asynchronously. We wait for the stop itself,
+      // otherwise the main process closes the file before the last chunk.
       if (recorder.state !== 'inactive') {
         await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('MediaRecorder не завершился')), 10000);
+          const timer = setTimeout(() => reject(new Error(dict['rec.notFinished'])), 10000);
           recorder.addEventListener('stop', () => {
             clearTimeout(timer);
             resolve();
@@ -252,8 +274,8 @@ async function main() {
           }
         });
       }
-      // Все куски, включая последний, уже ушли в главный процесс: invoke
-      // выше ждёт подтверждения записи на диск.
+      // All the chunks, including the last, have already gone to the main
+      // process: the invoke above waits for the confirmation of the write to disk.
       await chunkChain;
       if (chunkFailure) throw chunkFailure;
       stopTracks();
@@ -266,12 +288,14 @@ async function main() {
 }
 
 /**
- * Запись GIF: кадры снимаются с холста по таймеру и кодируются сразу.
+ * The GIF recording: the frames are taken from the canvas by a timer and
+ * encoded right away.
  *
- * Таймер, а не requestAnimationFrame: частота кадров у GIF задаётся
- * настройкой, и она не обязана совпадать с частотой монитора. Если кодировщик
- * не успевает, кадр пропускается, а задержка следующего считается по
- * настоящему времени: плеер не растянет запись на лишние минуты.
+ * A timer, not requestAnimationFrame: the frame rate of the GIF is set by
+ * the setting, and it does not have to match the rate of the monitor. If
+ * the encoder does not keep up, the frame is skipped, and the delay of the
+ * next one is counted from the real time: the player does not stretch the
+ * recording over extra minutes.
  */
 async function runGif(canvas, ctx, cfg) {
   const encoder = new GifEncoder(canvas.width, canvas.height, cfg.fps);
@@ -312,10 +336,11 @@ async function runGif(canvas, ctx, cfg) {
         busy = false;
       }
     }
-    // Следующий кадр считается от начала текущего, а не от конца записи на
-    // диск. Иначе время кодирования прибавляется к интервалу, и вместо 30
-    // кадров выходит 20. Если кодировщик всё же отстал, следующий тик идёт
-    // сразу и запись догоняет выбранную частоту.
+    // The next frame is counted from the start of the current one, not from
+    // the end of the write to disk. Otherwise the encoding time is added to
+    // the interval, and instead of 30 frames there are 20. If the encoder
+    // still lags, the next tick goes right away and the recording catches
+    // up with the chosen rate.
     if (!stopping) {
       timer = setTimeout(tick, Math.max(1, interval - (performance.now() - started)));
     }
@@ -344,17 +369,17 @@ async function runGif(canvas, ctx, cfg) {
 }
 
 /**
- * Сводит микрофон и системный звук в одну дорожку.
+ * Mixes the microphone and the system sound into one track.
  *
- * Возвращает null, если звука нет вовсе: тогда запись идёт без звуковой
- * дорожки, а не падает. Если Web Audio не завёлся, дорожки добавляются
- * как есть — лучше две дорожки, чем ни одной.
+ * Returns null if there is no sound at all: then the recording goes without
+ * a sound track instead of failing. If Web Audio did not start, the tracks
+ * are added as they are — two tracks are better than none.
  */
 async function mixAudio(streams, mic, micGain = 1) {
   const tracks = [];
-  // Микрофон идёт со своим усилением, системный звук — как есть: громкость
-  // системы человек уже выставил, и поднимать её вместе с микрофоном значило
-  // бы перегрузить дорожку.
+  // The microphone goes with its own gain, the system sound as it is: the
+  // person has already set the volume of the system, and raising it along
+  // with the microphone would overload the track.
   const inputs = [];
   for (const stream of streams) {
     for (const track of stream.getAudioTracks()) { tracks.push(track); inputs.push({ track, gain: 1 }); }
@@ -385,18 +410,19 @@ async function mixAudio(streams, mic, micGain = 1) {
     const mixed = dest.stream.getAudioTracks()[0];
     if (mixed) return { mixed, tracks, ctx };
   } catch (e) {
-    // Web Audio не завёлся: тогда пишем дорожки как есть. Лучше две
-    // дорожки, которые понимают не все плееры, чем запись без звука.
+    // Web Audio did not start: then we write the tracks as they are. Two
+    // tracks that not every player understands are better than a recording
+    // without sound.
   }
   return { mixed: null, tracks, ctx: null };
 }
 
 /**
- * Формат записи.
+ * The format of the recording.
  *
- * VP9 и Opus дают хорошее качество и небольшой файл, но старые сборки
- * Chromium их не берут, поэтому есть запасные варианты, и последний — чистый
- * WebM, который понимает всё.
+ * VP9 and Opus give a good quality and a small file, but old builds of
+ * Chromium do not take them, so there are fallbacks, and the last one is
+ * plain WebM, which everything understands.
  */
 function pickMime() {
   const list = [

@@ -1,13 +1,14 @@
 'use strict';
 /**
- * Диагностика: puuush --selftest
+ * Diagnostics: puuush --selftest
  *
- * Прогоняет на себе всё, что нельзя проверить чтением кода: берёт экран,
- * режет область, создаёт трей, занимает хоткей и заливает файл. Нужна на
- * сервере без монитора и после обновления Electron.
+ * Runs on itself everything that cannot be checked by reading the code: takes
+ * the screen, cuts a region, creates the tray, claims a hotkey and uploads a
+ * file. Needed on a server without a monitor and after an Electron update.
  *
- * Состояние приложения (трей, хоткеи, IPC) принадлежит main.js и приходит
- * сюда готовыми функциями: так этот файл не знает, как они устроены.
+ * The state of the app (tray, hotkeys, IPC) belongs to main.js and arrives
+ * here as ready-made functions: so this file does not know how they are
+ * built.
  */
 
 const path = require('node:path');
@@ -18,9 +19,9 @@ const { t, setLang } = require('./i18n');
 const { publish } = require('./upload');
 
 /**
- * Открывает окно скрытно и собирает ошибки renderer'а.
- * Ошибки в preload/разметке иначе видны только пользователю — в виде молча
- * неработающей кнопки, и диагностировать их приходится вслепую.
+ * Opens a window hidden and collects the errors of the renderer.
+ * Errors in the preload/markup are otherwise visible only to the user — as a
+ * silently dead button, and they have to be diagnosed blind.
  */
 function checkRenderer(file, checkExpr) {
   return new Promise((resolve) => {
@@ -44,7 +45,7 @@ function checkRenderer(file, checkExpr) {
       resolve(extra ? errors.concat([extra]) : errors);
     };
 
-    // Electron <35 передаёт позиционные аргументы, >=35 — объект события.
+    // Electron <35 passes positional arguments, >=35 — an event object.
     win.webContents.on('console-message', (...args) => {
       const ev = args[0];
       const modern = args.length === 1 && ev && typeof ev === 'object' && 'message' in ev;
@@ -58,9 +59,10 @@ function checkRenderer(file, checkExpr) {
       errors.push(`preload ${path.basename(p)}: ${err}`)
     );
     win.webContents.once('did-finish-load', () => {
-      // Даём renderer'у отработать инициализацию, затем спрашиваем результат.
-      // Промис прямо в executeJavaScript не проходит: ожидание уходит в
-      // renderer и main-процесс теряет управление до его разрешения.
+      // We let the renderer finish its initialization, then ask for the
+      // result. A promise right in executeJavaScript does not work: the
+      // wait goes into the renderer and the main process loses control
+      // until it is resolved.
       setTimeout(async () => {
         let problem = '';
         try {
@@ -79,7 +81,7 @@ function checkRenderer(file, checkExpr) {
   });
 }
 
-/** Крошечный настоящий PNG 1x1: проверяем загрузку без настоящего снимка экрана. */
+/** A tiny real 1x1 PNG: we check the upload without a real screenshot. */
 function png1px() {
   return Buffer.from(
     '89504e470d0a1a0a0000000d4948445200000001000000010806000000' +
@@ -94,7 +96,7 @@ async function runSelfTest({ registerIpc, startTray, trayImage, applyHotkeys, ho
   const step = (ok, name, note) => rows.push({ ok, name, note });
   const s = store.getSettings();
   setLang(s.lang);
-  registerIpc(); // окно настроек ходит в IPC, без них оно не инициализируется
+  registerIpc(); // the settings window talks to IPC, without it it does not initialize
 
   try {
     const { grabAllDisplays, displayUnderCursor } = require('./capture');
@@ -103,8 +105,9 @@ async function runSelfTest({ registerIpc, startTray, trayImage, applyHotkeys, ho
     const frame = frames.find((f) => f.display.id === display.id) || frames[0];
     const { image, ratio } = frame;
     const size = image.getSize();
-    // Пишем и запрошенный масштаб, и фактическое отношение: расхождение между
-    // ними — признак дробного масштабирования на Linux, и его полезно видеть.
+    // We write both the asked-for scale and the actual ratio: a difference
+    // between them is a sign of fractional scaling on Linux, and it is
+    // useful to see.
     const wanted = (display.scaleFactor || 1);
     step(true, t('selftest.capture'),
       `${frames.length} ${t('selftest.screens')}, ${size.width}x${size.height} px, ` +
@@ -119,18 +122,18 @@ async function runSelfTest({ registerIpc, startTray, trayImage, applyHotkeys, ho
       width: Math.max(1, Math.round(size.width * 0.25)),
       height: Math.max(1, Math.round(size.height * 0.25)),
     });
-    // Режем кусок экрана, чтобы проверить сам механизм нарезки, но наружу
-    // его не отправляем: selftest обычно запускают в cron, и настоящий снимок
-    // экрана, улетающий на публичный хостинг по расписанию, это утечка, о
-    // которой README не говорит ни слова.
+    // We cut a piece of the screen to check the cropping mechanism itself,
+    // but we do not send it out: the selftest is usually run from cron, and
+    // a real screenshot flying to a public host on a schedule is a leak
+    // that the README says nothing about.
     const file = path.join(store.shotsDir(), 'selftest.png');
     fs.writeFileSync(file, cut.toPNG());
     step(fs.statSync(file).size > 0, t('selftest.crop'),
       `${cut.getSize().width}x${cut.getSize().height} -> ${file}`);
 
-    // Трея в системе может не быть вовсе. Падение трея считается ошибкой
-    // намеренно: без трея приложением нечем управлять, и cron-проверка
-    // должна показать это красным, а не тихо пройти.
+    // There may be no tray on the system at all. A tray failure counts as
+    // an error on purpose: without a tray there is nothing to control the
+    // app with, and a cron check must show it in red, not pass quietly.
     try {
       startTray();
       step(true, t('selftest.tray'),
@@ -153,17 +156,17 @@ async function runSelfTest({ registerIpc, startTray, trayImage, applyHotkeys, ho
         ? t('selftest.hotkeyOk', { hotkey: s.recordHotkey })
         : t('selftest.hotkeyFail', { hotkey: s.recordHotkey }));
 
-    // Наружу уходит сгенерированная картинка 1x1, а не кусок экрана. Свой
-    // сервер настроен не всегда, а откат на catbox с настоящим снимком экрана
-    // внутри противоречит тому, ради чего приложение писалось.
+    // What goes out is a generated 1x1 picture, not a piece of the screen.
+    // Our own server is not always configured, and a fallback to catbox with
+    // a real screenshot inside contradicts what the app was written for.
     const probeFile = path.join(store.shotsDir(), 'selftest-upload.png');
     fs.writeFileSync(probeFile, png1px());
     try {
       const r = await publish(probeFile, { host: s.host, own: s.own, s3: s.s3, onStep: () => {} });
       step(true, t('selftest.upload'), `${r.url} (${hostLabel(r.host)})`);
     } finally {
-      try { fs.unlinkSync(probeFile); } catch (e) { /* не мешает */ }
-      try { fs.unlinkSync(file); } catch (e) { /* не мешает */ }
+      try { fs.unlinkSync(probeFile); } catch (e) { /* does not matter */ }
+      try { fs.unlinkSync(file); } catch (e) { /* does not matter */ }
     }
 
     const setErr = await checkRenderer('renderer/settings.html', `

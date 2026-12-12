@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Режим командной строки: puuush --cli файл.png
- * Печатает ссылку и выходит. Удобно из скриптов и для удалённых машин.
+ * The command line mode: puuush --cli file.png
+ * Prints the link and exits. Convenient for scripts and for remote machines.
  */
 
 const path = require('node:path');
@@ -17,12 +17,14 @@ function runCli(argv) {
     process.exit(2);
   }
   const s = store.getSettings();
-  // Язык CLI — тот же, что и у окна: человек выбрал его в настройках.
+  // The CLI language is the same as the one of the window: the person chose
+  // it in the settings.
   setLang(s.lang);
   (async () => {
     let code = 0;
-    // CLI шёл мимо защиты: при поломке настроек он отправлял файл публичному
-    // хостингу, тогда как окно в той же ситуации отказывало.
+    // The CLI went past the guard: when the settings were broken it sent
+    // the file to a public host, while the window refused in the same
+    // situation.
     if (store.brokenReason()) {
       process.stderr.write(t('cli.broken'));
       process.exit(2);

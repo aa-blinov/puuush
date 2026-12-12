@@ -1,8 +1,9 @@
 /**
- * Панель записи: время, пауза и остановка.
+ * The recording panel: the time, the pause and the stop.
  *
- * Стили темы — до отрисовки, как у остальных окон: окно прозрачное, и вид
- * ему задают токены кита, а не названные цвета.
+ * The theme styles come before the paint, as in the other windows: the
+ * window is transparent, and its look is given by the kit's tokens and not
+ * by named colours.
  */
 import '../rec-panel.css';
 import App from './App.svelte';

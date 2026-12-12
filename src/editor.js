@@ -1,11 +1,13 @@
 'use strict';
 /**
- * Редактор снимка: окно с холстом между выбором области и отправкой.
+ * The screenshot editor: a window with a canvas between choosing the region
+ * and sending.
  *
- * Редактор ничего не отправляет сам. Он возвращает действие и кладёт готовый
- * PNG на место исходного файла, а дальше поток тот же, что у снимка без
- * редактора: загрузка, буфер, история. Так редактор не знает ни про хосты,
- * ни про настройки, и его можно выключить, ничего не сломав.
+ * The editor sends nothing itself. It returns an action and puts the ready
+ * PNG in place of the original file, and after that the flow is the same as
+ * for a shot without the editor: upload, clipboard, history. So the editor
+ * knows neither about the hosts nor about the settings, and it can be
+ * switched off without breaking anything.
  */
 
 const { BrowserWindow, ipcMain, screen } = require('electron');
@@ -14,27 +16,29 @@ const path = require('node:path');
 const { getLang } = require('./i18n');
 
 const PNG_PREFIX = 'data:image/png;base64,';
-// Потолок на ответ окна: 8K-экран в PNG укладывается в десятки мегабайт, всё
-// больше — ошибка или чужая рука, и держать это в памяти незачем.
+// The ceiling on the answer of the window: an 8K screen in PNG comes to tens
+// of megabytes, anything more is an error or somebody else's hand, and there
+// is no reason to keep it in memory.
 const MAX_PNG_BYTES = 200 * 1024 * 1024;
 
-/** Разбирает ответ окна. Возвращает буфер PNG или null, если это не он. */
+/** Parses the answer of the window. Returns a PNG buffer or null, if it is not one. */
 function decodePng(dataUrl) {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_PREFIX)) return null;
   const buf = Buffer.from(dataUrl.slice(PNG_PREFIX.length), 'base64');
   if (!buf.length || buf.length > MAX_PNG_BYTES) return null;
-  // Сигнатура PNG: окно не должно подсунуть в файл снимка произвольные байты.
+  // The PNG signature: the window must not slip arbitrary bytes into the
+  // file of the shot.
   if (buf.readUInt32BE(0) !== 0x89504e47) return null;
   return buf;
 }
 
 /**
- * Открывает редактор для файла и ждёт решения.
+ * Opens the editor for a file and waits for the decision.
  *
- * @param {string} filePath PNG снимка. При send и copy перезаписывается.
+ * @param {string} filePath a PNG of the shot. Overwritten on send and copy.
  * @param {object} opts { page, background, titleBarOverlay, theme }
  * @returns {Promise<{action: 'send'|'copy', width: number, height: number}|null>}
- *          null — отмена: снимок не отправляется.
+ *          null — a cancel: the shot is not sent.
  */
 function openEditor(filePath, opts) {
   return new Promise((resolve) => {
@@ -71,8 +75,8 @@ function openEditor(filePath, opts) {
       if (!win.isDestroyed()) win.destroy();
     };
 
-    // Сравнивается числовой id отправителя, а не win.webContents: к моменту
-    // ответа окно может быть уже уничтожено.
+    // The numeric id of the sender is compared, not win.webContents: by the
+    // time of the answer the window may already be destroyed.
     function onDone(event, payload) {
       if (event.sender.id !== senderId) return;
       const action = payload && payload.action;
@@ -85,13 +89,14 @@ function openEditor(filePath, opts) {
         console.error('editor: cannot write', e.message);
         return finish(null);
       }
-      // Размер читается из заголовка PNG: IHDR лежит с 16-го байта.
+      // The size is read from the PNG header: IHDR lies at the 16th byte.
       finish({ action, width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
     }
     ipcMain.on('puuush:editor-done', onDone);
 
-    // Закрытие крестиком — отмена, но не исход, который теряет снимок молча:
-    // файл остаётся на диске, пока хозяин решает про локальные копии.
+    // Closing with the cross is a cancel, but not the original that loses
+    // the shot silently: the file stays on the disk while the owner decides
+    // about the local copies.
     win.on('closed', () => finish(null));
     win.once('ready-to-show', () => {
       win.show();

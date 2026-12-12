@@ -1,11 +1,11 @@
 /**
- * Заметки релиза из CHANGELOG.md.
+ * The release notes from CHANGELOG.md.
  *
  *     node scripts/release-notes.mjs 1.1.0
  *
- * Печатает раздел этой версии из CHANGELOG.md: заголовок и пункты под ним.
- * Если раздела нет, печатает заготовку, и релиз всё равно выходит: пустые
- * заметки лучше, чем их отсутствие.
+ * Prints the section of this version from CHANGELOG.md: the heading and the
+ * points under it. If there is no section, it prints a blank, and the
+ * release still goes out: empty notes are better than their absence.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,10 +21,11 @@ if (!version) {
 const text = fs.readFileSync(CHANGELOG, 'utf8');
 const lines = text.split('\n');
 
-// Раздел версии: заголовок «## 1.1.0» и всё до следующего «##».
+// The section of the version: the heading "## 1.1.0" and everything up to the
+// next "##".
 const start = lines.findIndex((l) => l.trim() === `## ${version}`);
 if (start === -1) {
-  process.stdout.write(`## ${version}\n\n- Сборка ${version}.\n`);
+  process.stdout.write(`## ${version}\n\n- Build ${version}.\n`);
   process.exit(0);
 }
 
@@ -35,22 +36,24 @@ const body = (end === -1 ? rest : rest.slice(0, end));
 const notes = [
   '',
   '',
-  '**macOS:** подписи Developer ID нет, поэтому macOS не пускает приложение без',
-  'подтверждения. Проще всего снять карантин с образа до его открытия:',
+  '**macOS:** there is no Developer ID signature, so macOS does not let the app',
+  'through without a confirmation. The easiest way is to drop the quarantine',
+  'from the image before opening it:',
   '',
   '```',
   'xattr -dr com.apple.quarantine puuush-*.dmg',
   '```',
   '',
-  'После этого образ открывается как обычно, без вопросов. Если карантин уже стоит,',
-  'перетащите puuush.app в «Программы», откройте правой кнопкой → **Открыть** и',
-  'подтвердите один раз: дальше приложение запускается обычным двойным щелчком.',
+  'After that the image opens as usual, without questions. If the quarantine is',
+  'already there, drag puuush.app into "Applications", open it with the right',
+  'click → **Open** and confirm once: after that the app starts with an ordinary',
+  'double click.',
   '',
-  '**Windows:** если SmartScreen остановит установщик, нажмите **More info** → **Run anyway**.',
+  '**Windows:** if SmartScreen stops the installer, click **More info** → **Run anyway**.',
   '',
-  '**Linux:** AppImage запускается после `chmod +x`, .deb ставится обычным пакетным',
-  'менеджером. Настройки и локальные копии снимков лежат в каталоге данных приложения и',
-  'переживают обновление.',
+  '**Linux:** the AppImage runs after `chmod +x`, the .deb is installed by an',
+  'ordinary package manager. The settings and the local copies of the shots lie',
+  'in the data directory of the app and survive the update.',
   '',
 ].join('\n');
 

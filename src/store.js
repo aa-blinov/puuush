@@ -1,7 +1,8 @@
 'use strict';
 /**
- * Настройки и история. Всё в JSON рядом с приложением, без БД:
- * объём данных маленький, а переносить на другой компьютер просто — скопировал файл.
+ * Settings and history. Everything in JSON next to the app, without a DB:
+ * the amount of data is small, and moving to another computer is simple — copy
+ * the file.
  */
 
 const { t, LANGS } = require('./i18n');
@@ -22,19 +23,20 @@ const THEMES = ['system', 'light', 'dark'];
 
 const DEFAULTS = {
   hotkey: 'CommandOrControl+Shift+S',
-  // Вся тройка на Ctrl+Shift, одной рукой: в браузерах эти буквы свободны,
-  // а Ctrl+Alt на Windows совпадает с AltGr и ломает ввод символов.
-  imageHotkey: 'CommandOrControl+Shift+P', // картинка в буфер, без загрузки
-  // Не Ctrl+Shift+R: в браузере это жёсткая перезагрузка страницы.
-  recordHotkey: 'CommandOrControl+Shift+M', // запись экрана со звуком
-  pauseHotkey: '', // пусто — пауза только с панели записи
+  // All three on Ctrl+Shift, with one hand: in browsers those letters are
+  // free, and Ctrl+Alt on Windows collides with AltGr and breaks typing.
+  imageHotkey: 'CommandOrControl+Shift+P', // the picture into the clipboard, no upload
+  // Not Ctrl+Shift+R: in a browser that is a hard reload of the page.
+  recordHotkey: 'CommandOrControl+Shift+M', // screen recording with sound
+  pauseHotkey: '', // empty — pause only from the recording panel
   host: 'auto', // auto | own | s3 | catbox | litterbox | x0 | uguu | pomf2
-  // Порядок облачных хостингов, измеренный на этой машине. Пусто — порядок
-  // по умолчанию. Регион меняет задержку, поэтому порядок не зашит.
+  // The order of the cloud hosts, measured on this machine. Empty — the
+  // default order. The region changes the latency, so it is not hardcoded.
   hostOrder: [],
   own: { base_url: '', write_key: '' },
-  // S3/MinIO: публичный адрес бакета, из которого строится ссылка. Пусто —
-  // сам endpoint с бакетом: локальный MinIO раздаёт файлы оттуда же.
+  // S3/MinIO: the public address of the bucket the link is built from. Empty —
+  // the endpoint with the bucket itself: a local MinIO serves the files from
+  // there.
   s3: {
     endpoint: '',
     bucket: '',
@@ -45,34 +47,40 @@ const DEFAULTS = {
   },
   openAfterUpload: false,
   keepLocalCopy: true,
-  // Редактор между выбором области и отправкой: стрелки, текст, пиксели, обрезка.
+  // The editor between the region pick and the upload: arrows, text, pixels,
+  // cropping.
   editor: true,
-  saveDir: '', // пусто -> Pictures/puuush
-  launchAtLogin: false, // только macOS и Windows; на Linux Electron это не умеет
-  lang: 'en', // язык интерфейса; русский включается в настройках
-  theme: 'system', // оформление: за системой, светлое или тёмное
-  recordMicrophone: true, // микрофон в записи
-  recordSystemAudio: true, // системный звук в записи (где система умеет)
-  recordAllScreens: false, // совместимость со старыми настройками
-  // cursor | all | id конкретного экрана. Новое поле важнее старого boolean.
+  saveDir: '', // empty -> Pictures/puuush
+  launchAtLogin: false, // only macOS and Windows; on Linux Electron cannot do it
+  lang: 'en', // the interface language; Russian is switched on in the settings
+  theme: 'system', // the look: system, light or dark
+  recordMicrophone: true, // the microphone in the recording
+  recordSystemAudio: true, // the system sound in the recording (where the system can)
+  recordAllScreens: false, // compatibility with old settings
+  // cursor | all | the id of a particular screen. The new field matters more
+  // than the old boolean.
   recordScreen: 'cursor',
-  recordMaxSeconds: 0, // 0 -> без ограничения
-  // Куда девать готовую запись: cloud — загрузить и дать ссылку, disk —
-  // оставить файлом на диске, both — и то и другое. Снимок решается
-  // настройкой keepLocalCopy, а запись встречи человек выбирает заранее.
-  recordTarget: 'cloud', // устарело: старые настройки переносятся в videoMode
-  // Что делать с записью: link — загрузить и дать ссылку, clipboard — файл
-  // положить в буфер как файл, disk — оставить файлом и скопировать путь.
+  recordMaxSeconds: 0, // 0 -> no limit
+  // Where to put the finished recording: cloud — upload and give a link, disk
+  // — leave it as a file on disk, both — both of those. A shot is decided by
+  // the keepLocalCopy setting, and a meeting recording the user chooses in
+  // advance.
+  recordTarget: 'cloud', // deprecated: old settings are moved into videoMode
+  // What to do with the recording: link — upload and give a link, clipboard —
+  // put the file into the clipboard as a file, disk — leave it as a file and
+  // copy the path.
   videoMode: 'link', // link | clipboard | disk
-  // Что делать со снимком: ссылка или картинка сразу в буфере.
+  // What to do with a shot: a link, or the picture straight into the clipboard.
   photoMode: 'link', // link | clipboard
-  // Область записи: весь экран, выбранная рамкой область или все экраны.
+  // The area of the recording: the whole screen, a region picked with a
+  // frame, or all the screens.
   recordArea: 'screen', // screen | region | all
-  // Формат записи: видео со звуком или GIF без звука.
+  // The format of the recording: a video with sound or a GIF without it.
   recordFormat: 'video', // video | gif
   recordFps: 30, // 30 | 60
-  // Усиление микрофона. Один и тот же микрофон на разных машинах звучит
-  // по-разному, и тихая запись встречи — это запись, которую не слушают.
+  // The microphone gain. The same microphone sounds different on different
+  // machines, and a quiet recording of a meeting is a recording nobody
+  // listens to.
   recordMicGain: 1, // 1 | 1.5 | 2
 };
 
@@ -81,13 +89,14 @@ function file(name) {
 }
 
 /**
- * Пишет файл атомарно: сначала рядом временный, потом переименование.
+ * Writes the file atomically: first a temporary one next to it, then a
+ * rename.
  *
- * fs.writeFileSync обрывается на середине, если диск кончился или выдернули
- * питание. Тогда остаётся обрезанный JSON, который при следующем чтении тихо
- * превращается в значения по умолчанию. Для настроек это особенно скверно:
- * выбранный «только свой сервер» возвращался в «авто», и следующий скриншот
- * уезжал на публичный catbox без всякого предупреждения.
+ * fs.writeFileSync breaks off halfway when the disk runs out or the power is
+ * pulled. Then a truncated JSON is left, which on the next read quietly
+ * turns into the default values. For the settings that is especially ugly:
+ * the chosen "own server only" came back as "auto", and the next screenshot
+ * went off to a public catbox without any warning.
  */
 function writeJson(name, data) {
   const target = file(name);
@@ -101,36 +110,38 @@ function writeJson(name, data) {
     try {
       fs.unlinkSync(tmp);
     } catch (e2) {
-      /* временного файла могло не быть — не страшно */
+      /* the temporary file may not have been there — not a problem */
     }
     return false;
   }
 }
 
 /**
- * Файл настроек не прочитался: битый JSON или нет прав.
+ * The settings file did not read: broken JSON or no permissions.
  *
- * Молча брать значения по умолчанию опасно: пользователь выбрал «только свой
- * box», чтобы скриншоты никуда не уходили наружу, а после перезапуска режим
- * вернулся в «авто», и следующий снимок уехал на публичный catbox. Поэтому
- * факт поломки запоминается, и клиент показывает его в трее и в окне настроек.
+ * Silently taking the default values is dangerous: the user chose "own box
+ * only" so that the screenshots would not go anywhere outside, and after a
+ * restart the mode came back to "auto", and the next shot went off to a
+ * public catbox. So the fact of the breakage is remembered, and the client
+ * shows it in the tray and in the settings window.
  */
 let settingsBroken = null;
 
 const SETTINGS_FILE = 'settings.json';
 
 /**
- * Пометка о поломке ставится только файлу настроек.
+ * The broken mark is put only on the settings file.
  *
- * История читается тем же общим читателем JSON, и раньше проверка структуры
- * ругалась на неё: история и есть массив. Из-за этого она всегда читалась
- * пустой, а признак поломки настроек выставлялся историей — то есть любая
- * загрузка блокировалась навсегда.
+ * The history is read by the same general JSON reader, and the structure
+ * check used to complain about it: the history is an array. Because of that
+ * it was always read empty, and the broken-settings mark was set by the
+ * history — that is, every load was blocked forever.
  */
 function noteBroken(name, key, vars) {
   console.error(`${name}: ${t(key, vars)}`);
-  // Хранится ключ, а не готовая строка: чтение при старте идёт до setLang,
-  // и переведённый текст застревал бы на языке момента чтения.
+  // The key is stored, not the finished string: the read at startup happens
+  // before setLang, and the translated text would stick to the language of
+  // the moment of the read.
   if (name === SETTINGS_FILE) settingsBroken = { name, key, vars };
 }
 
@@ -141,22 +152,22 @@ const validSettings = (d) =>
 
 const validHistory = (d) => Array.isArray(d);
 
-/** Читает JSON и проверяет структуру вызывающим: у настроек и истории она разная. */
+/** Reads the JSON and lets the caller check the structure: the settings and history differ. */
 function readJson(name, fallback, validate) {
-  // Признак поломки описывает последнее чтение, а не любое прошлое: иначе
-  // файл, поправленный руками (или удалённый), блокировал бы загрузки до
-  // перезапуска. Каждая ветка поломки ниже выставляет его заново.
+  // The broken mark describes the last read, not any past one: otherwise a
+  // file fixed by hand (or deleted) would block the uploads until a restart.
+  // Every branch of the breakage below sets it anew.
   if (name === SETTINGS_FILE) settingsBroken = null;
   let raw;
   try {
     raw = fs.readFileSync(file(name), 'utf8');
   } catch (e) {
-    if (e.code === 'ENOENT') return fallback; // файла ещё нет, это нормально
+    if (e.code === 'ENOENT') return fallback; // the file is not there yet, that is normal
     noteBroken(name, 'store.notRead', { error: e.code || e.message });
     return fallback;
   }
-  // Пустой файл раньше молча превращался в значения по умолчанию: режим
-  // «только свой сервер» исчезал без следа. Пустой файл — поломка.
+  // An empty file used to quietly turn into the default values: the "own
+  // server only" mode vanished without a trace. An empty file is a breakage.
   if (!raw.trim()) {
     noteBroken(name, 'store.empty');
     return fallback;
@@ -165,7 +176,8 @@ function readJson(name, fallback, validate) {
   try {
     data = JSON.parse(raw);
   } catch (e) {
-    // В окно уходит понятная причина, сырое сообщение парсера остаётся в логе.
+    // A clear reason goes into the window, the raw message of the parser
+    // stays in the log.
     console.error(`${name}: ${e.message}`);
     noteBroken(name, 'store.broken');
     return fallback;
@@ -177,17 +189,17 @@ function readJson(name, fallback, validate) {
   return data;
 }
 
-/** Настройки снова записаны и читаются: поломка снята. */
+/** The settings are written and read again: the breakage is cleared. */
 function clearBroken() {
   settingsBroken = null;
 }
 
-/** Что сломалось в настройках, либо null, если всё в порядке. */
+/** What broke in the settings, or null if everything is fine. */
 function brokenReason() {
   return settingsBroken ? `${settingsBroken.name} ${t(settingsBroken.key, settingsBroken.vars)}` : null;
 }
 
-/** Язык по умолчанию — по системной локали: русская система получает русский. */
+/** The default language follows the system locale: a Russian system gets Russian. */
 function systemLang() {
   try {
     const loc = app && typeof app.getLocale === 'function' ? app.getLocale() : '';
@@ -197,10 +209,11 @@ function systemLang() {
   }
 }
 
-// Секреты в файле настроек: ключ записи своего сервера и секрет S3. Открытым
-// текстом их читает любая программа с доступом к профилю, поэтому на диск они
-// ложатся зашифрованными ключом ОС (DPAPI, Keychain, libsecret). Где шифрования
-// нет, остаётся прежний открытый текст: хуже, чем было, не станет.
+// The secrets in the settings file: the write key of the own server and the
+// S3 secret. Any program with access to the profile reads them as plain
+// text, so on disk they lie encrypted with the OS key (DPAPI, Keychain,
+// libsecret). Where there is no encryption, the old plain text stays: it
+// cannot get worse than it was.
 const ENC = 'enc:v1:';
 const SECRET_FIELDS = [['own', 'write_key'], ['s3', 'secret_key'], ['s3', 'access_key']];
 
@@ -234,8 +247,9 @@ function openSecrets(settings) {
     try {
       return safeStorage.decryptString(Buffer.from(v.slice(ENC.length), 'base64'));
     } catch {
-      // Профиль перенесли на другую машину или учётную запись: расшифровать
-      // нечем, и пустой ключ честнее, чем отправлять шифртекст как пароль.
+      // The profile was moved to another machine or another account: there
+      // is nothing to decrypt with, and an empty key is more honest than
+      // sending the ciphertext as a password.
       return '';
     }
   });
@@ -248,9 +262,9 @@ function getSettings() {
   merged.s3 = { ...DEFAULTS.s3, ...(saved.s3 || {}) };
   if (!HOST_NAMES.includes(merged.host)) merged.host = 'auto';
   if (!RECORD_TARGETS.includes(merged.recordTarget)) merged.recordTarget = DEFAULTS.recordTarget;
-  // Перенос: раньше «куда девать запись» лежало в recordTarget.
+  // Migration: "where to put the recording" used to live in recordTarget.
   if (!saved.videoMode) {
-    // Старый файл знал только recordTarget: переносим его значение.
+    // The old file knew only recordTarget: we move its value over.
     merged.videoMode = saved.recordTarget === 'disk' ? 'disk' : 'link';
   } else if (!VIDEO_MODES.includes(merged.videoMode)) {
     merged.videoMode = 'link';
@@ -262,14 +276,16 @@ function getSettings() {
   if (!RECORD_GAINS.includes(Number(merged.recordMicGain))) merged.recordMicGain = DEFAULTS.recordMicGain;
   if (!LANGS.includes(merged.lang)) merged.lang = systemLang();
   else if (!saved.lang) merged.lang = systemLang();
-  // Перенос: Ctrl+Shift+R был дефолтом записи, но в браузере это жёсткая
-  // перезагрузка страницы, нужнее записи. Старый сохранённый дефолт едет на новый.
+  // Migration: Ctrl+Shift+R was the default for recording, but in a browser
+  // that is a hard reload of the page, and the recording is more needed. The
+  // old saved default moves over to the new one.
   if (saved.recordHotkey === 'CommandOrControl+Shift+R') merged.recordHotkey = DEFAULTS.recordHotkey;
-  // Перенос: хоткеи картинки и записи жили на Ctrl+Alt+…, это AltGr на Windows.
+  // Migration: the hotkeys of the picture and the recording used to live on
+  // Ctrl+Alt+…, which is AltGr on Windows.
   if (saved.imageHotkey === 'CommandOrControl+Alt+S') merged.imageHotkey = DEFAULTS.imageHotkey;
   if (saved.recordHotkey === 'CommandOrControl+Alt+R') merged.recordHotkey = DEFAULTS.recordHotkey;
-  // Значение по умолчанию уже лежит в merged, поэтому смотрим именно на
-  // сохранённый файл: старая версия писала только recordAllScreens.
+  // The default value is already in merged, so we look at the saved file
+  // itself: the old version wrote only recordAllScreens.
   if (typeof saved.recordScreen !== 'string' || !saved.recordScreen) {
     merged.recordScreen = merged.recordAllScreens === true ? 'all' : 'cursor';
   }
@@ -277,14 +293,15 @@ function getSettings() {
 }
 
 /**
- * Сохраняет настройки.
+ * Saves the settings.
  *
- * Бросает исключение, если запись не удалась. Молча возвращать «успех» было
- * опасно: окно настрочек показывало бы новое значение, а после перезапуска
- * всё откатывалось бы назад, а режим приватности молча возвращался в «авто».
+ * Throws if the write failed. Silently returning "success" was dangerous:
+ * the settings window would show the new value, and after a restart
+ * everything would roll back, and the privacy mode would quietly come back
+ * to "auto".
  *
- * Плохую папку отсекаем здесь, а не в обработчике IPC: так её не примет ни окно,
- * ни любой другой путь записи.
+ * The bad folder is cut off here, and not in the IPC handler: that way no
+ * window and no other write path accepts it.
  */
 function setSettings(patch) {
   checkPatch(patch);
@@ -316,12 +333,12 @@ const SETTING_TYPES = {
 };
 
 /**
- * Три комбинации на одну клавишу не займутся.
+ * Three combinations on one key will not fit.
  *
- * Проверка живёт здесь, а не в обработчике IPC, потому что настройки
- * пишутся ещё и из окна, и из командной строки: правило одно и должно
- * действовать везде. Раньше проверка стояла только в главном процессе, и
- * запись могла получить ту же комбинацию, что и снимок.
+ * The check lives here, and not in the IPC handler, because the settings are
+ * written from the window as well as from the command line: the rule is one
+ * and has to hold everywhere. The check used to stand only in the main
+ * process, and the recording could get the same combination as the shot.
  */
 function checkHotkeys(next) {
   const keys = ['hotkey', 'imageHotkey', 'recordHotkey', 'pauseHotkey'];
@@ -335,16 +352,16 @@ function checkHotkeys(next) {
 }
 
 /**
- * Значение, которое getSettings() потом не примет, нельзя класть на диск:
- * файл с host: 'bogus' при следующем чтении объявляется сломанным, и все
- * загрузки блокируются. Неизвестные ключи тоже отказ, а не тихая запись.
+ * A value that getSettings() would not accept later cannot be put on disk: a
+ * file with host: 'bogus' is declared broken on the next read, and all the
+ * uploads are blocked. Unknown keys are a refusal too, not a silent write.
  */
 function checkPatch(patch) {
   for (const [key, value] of Object.entries(patch)) {
     const type = SETTING_TYPES[key];
-    // У массива typeof — «object», поэтому он проверяется отдельно. Раньше
-    // здесь стояло одно сравнение с typeof, и hostOrder не сохранялся
-    // никогда: порядок хостингов молча оставался пустым.
+    // An array has typeof "object", so it is checked separately. There used
+    // to be a single comparison with typeof here, and hostOrder was never
+    // saved: the order of the hosts stayed quietly empty.
     let ok = type !== undefined && value !== null &&
       (type === 'array' ? Array.isArray(value) : typeof value === type);
     if (ok && type === 'array') {
@@ -366,8 +383,9 @@ function checkPatch(patch) {
 }
 
 /**
- * Каталог для локальных копий. Пустая строка — Pictures/puuush. `~` в начале
- * раскрываем и на Windows: там люди пишут `~\Shots` так же часто, как `~/Shots`.
+ * The folder for the local copies. An empty string — Pictures/puuush. A leading
+ * `~` is expanded on Windows too: people write `~\Shots` there as often as
+ * `~/Shots`.
  */
 function resolveShotsDir(saveDir) {
   return saveDir
@@ -376,9 +394,9 @@ function resolveShotsDir(saveDir) {
 }
 
 /**
- * Проверяет папку, которую человек выбрал в настройках, до того как её
- * сохранить. Бросает понятную ошибку, если в ней нельзя создать файлы: иначе
- * плохой путь всплывает только на первом скриншоте, и причина теряется.
+ * Checks the folder the user chose in the settings before it is saved.
+ * Throws a clear error if files cannot be created in it: otherwise a bad
+ * path surfaces only on the first screenshot, and the cause is lost.
  */
 function checkShotsDir(saveDir) {
   const dir = resolveShotsDir(saveDir);
@@ -390,13 +408,13 @@ function checkShotsDir(saveDir) {
   }
 }
 
-/** Каталог для локальных копий скринов. Создаёт его, если его ещё нет. */
+/** The folder for the local copies of the shots. Creates it if it is not there yet. */
 function shotsDir() {
   const dir = resolveShotsDir(getSettings().saveDir);
   try {
     fs.mkdirSync(dir, { recursive: true });
   } catch (e) {
-    /* не смогли — вернём как есть, вызывающий сам разберётся */
+    /* we could not — return it as it is, the caller will sort it out */
   }
   return dir;
 }
@@ -409,7 +427,7 @@ function getHistory() {
 function addHistory(entry) {
   const list = getHistory();
   list.unshift({ at: Date.now(), ...entry });
-  // История вспомогательная: её потеря не должна ломать загрузку.
+  // The history is auxiliary: losing it must not break the upload.
   writeJson('history.json', list.slice(0, HISTORY_LIMIT));
   return list.slice(0, HISTORY_LIMIT);
 }

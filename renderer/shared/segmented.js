@@ -1,9 +1,10 @@
 /**
- * Стрелки в группе сегментов: ходят по кнопкам и выбирают, как радиогруппа.
+ * Arrows in a group of segments: they walk the buttons and pick, like a
+ * radio group.
  *
- * Кит SegmentedControl не связывает сегменты roving-табом: каждый сегмент —
- * отдельный таб-стоп. Обёртка вокруг контрола добавляет стрелочную
- * навигацию поверх, в RTL направление разворачивается.
+ * The kit SegmentedControl does not tie the segments together with a roving
+ * tab: every segment is a tab stop of its own. The wrapper around the control
+ * adds arrow navigation on top, and in RTL the direction is flipped.
  */
 export function segmentedArrows(event) {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;

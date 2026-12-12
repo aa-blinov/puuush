@@ -1,17 +1,17 @@
 'use strict';
 /**
- * Проверка собранных DMG.
+ * A check of the built DMGs.
  *
  *     node scripts/check-dmg.cjs dist
  *
- * macOS читает трейлер UDIF строго с конца файла: последние 512 байт должны
- * быть трейлером, и ни одного байта после него. Если после трейлера остался
- * хвост, образ не монтируется, и человек видит «не может быть извлечён на
- * этом устройстве» вместо приложения.
+ * macOS reads the UDIF trailer strictly from the end of the file: the last
+ * 512 bytes have to be the trailer, and not a single byte after it. If a tail
+ * is left after the trailer, the image does not mount, and the person sees
+ * "cannot be extracted on this device" instead of the app.
  *
- * Такое проходит мимо сборки: electron-builder пишет файл, и всё выглядит
- * хорошо, пока образ не откроют на настоящем Mac. Поэтому проверка живёт в
- * CI, а не в голове у того, кто собирает.
+ * Such a thing passes by the build: electron-builder writes the file, and
+ * everything looks good until the image is opened on a real Mac. Therefore the
+ * check lives in CI, and not in the head of whoever builds it.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,19 +19,19 @@ const path = require('node:path');
 const TRAILER = 512;
 const MAGIC = 'koly';
 
-/** Разбирает трейлер UDIF. */
+/** Parses the UDIF trailer. */
 function readTrailer(file) {
   const stat = fs.statSync(file);
-  if (stat.size < TRAILER) return { error: 'файл меньше трейлера' };
+  if (stat.size < TRAILER) return { error: 'the file is smaller than the trailer' };
   const fd = fs.openSync(file, 'r');
   const buf = Buffer.alloc(TRAILER);
   fs.readSync(fd, buf, 0, TRAILER, stat.size - TRAILER);
   fs.closeSync(fd);
 
   if (buf.toString('latin1', 0, 4) !== MAGIC) {
-    return { error: 'в конце файла нет трейлера UDIF' };
+    return { error: 'there is no UDIF trailer at the end of the file' };
   }
-  // Смещения внутри трейлера — большие числа с обратным порядком байт.
+  // The offsets inside the trailer are big numbers with a reversed byte order.
   // dataForkOffset: 24, dataForkLength: 32, xmlOffset: 216, xmlLength: 224.
   const dataForkOffset = Number(buf.readBigUInt64BE(24));
   const dataForkLength = Number(buf.readBigUInt64BE(32));
@@ -40,28 +40,28 @@ function readTrailer(file) {
   return { size: stat.size, dataForkOffset, dataForkLength, xmlOffset, xmlLength };
 }
 
-/** Проверяет один файл. Возвращает строку с проблемой или null. */
+/** Checks one file. Returns a string with the problem or null. */
 function checkDmg(file) {
   const t = readTrailer(file);
   if (t.error) return t.error;
 
-  if (t.dataForkOffset !== 0) return `смещение данных не ноль: ${t.dataForkOffset}`;
+  if (t.dataForkOffset !== 0) return `the data offset is not zero: ${t.dataForkOffset}`;
   const plistEnd = t.xmlOffset + t.xmlLength;
   if (t.xmlOffset !== t.dataForkOffset + t.dataForkLength) {
-    return `plist начинается не сразу после данных: ${t.xmlOffset} вместо ${t.dataForkOffset + t.dataForkLength}`;
+    return `the plist does not start right after the data: ${t.xmlOffset} instead of ${t.dataForkOffset + t.dataForkLength}`;
   }
   if (plistEnd !== t.size - TRAILER) {
-    return `после plist ${t.size - TRAILER - plistEnd} лишних байт: трейлер должен быть последним`;
+    return `${t.size - TRAILER - plistEnd} extra bytes after the plist: the trailer has to be the last`;
   }
 
-  // plist обязан быть читаемым: без него образ не покажет разделов.
+  // The plist has to be readable: without it the image shows no volumes.
   const fd = fs.openSync(file, 'r');
   const head = Buffer.alloc(Math.min(64, t.xmlLength));
   fs.readSync(fd, head, 0, head.length, t.xmlOffset);
   fs.closeSync(fd);
   const text = head.toString('utf8');
   if (!text.startsWith('<?xml') && !text.startsWith('bplist')) {
-    return 'plist не похож на xml';
+    return 'the plist does not look like xml';
   }
   return null;
 }
@@ -77,7 +77,7 @@ const files = fs.statSync(target).isDirectory()
   : [target];
 
 if (!files.length) {
-  process.stderr.write('в каталоге нет ни одного .dmg\n');
+  process.stderr.write('there is not a single .dmg in the directory\n');
   process.exit(1);
 }
 
@@ -86,9 +86,9 @@ for (const file of files) {
   const problem = checkDmg(file);
   if (problem) {
     bad++;
-    process.stdout.write(`  ПРОВАЛ ${path.basename(file)}: ${problem}\n`);
+    process.stdout.write(`  FAIL  ${path.basename(file)}: ${problem}\n`);
   } else {
-    process.stdout.write(`  ОК    ${path.basename(file)}\n`);
+    process.stdout.write(`  OK    ${path.basename(file)}\n`);
   }
 }
 process.exit(bad ? 1 : 0);

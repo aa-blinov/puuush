@@ -92,6 +92,11 @@ the build produced.
   pixels for 30 fps and 960 for 60 so the encoder keeps up instead of turning
   the animation into a slideshow. Quitting during a recording stops it and
   saves the file before the app exits.
+- **Mark it up before it goes.** After the region is picked, an editor opens:
+  a pen, a highlighter, a line, an arrow, a rectangle, an ellipse, text,
+  numbered steps, a mosaic over the secrets and a crop. Enter sends,
+  Ctrl+C puts the picture in the clipboard, Esc discards the shot. It can be
+  turned off in the settings, and then the shot goes straight to the upload.
 - **See what is happening.** While a recording runs, a red frame marks the
   recorded screen and a panel at the bottom holds the timer, pause and stop;
   neither shows up in the video. The tray icon blinks red during recording and
@@ -123,11 +128,9 @@ configuration file that could not be read:
 
 ![The settings window with an unreadable configuration](docs/ui-settings-broken.png)
 
-The interface speaks English by default and Russian when the person picks
-it in the settings; the choice covers the tray, the notifications and the
-command line as well as the windows.
-
-![The settings window in Russian](docs/ui-settings-ru.png)
+The interface speaks English by default, and Russian is one click away in the
+settings; the choice covers the tray, the notifications and the command line
+as well as the windows. The screenshots in this file are all English.
 
 ## How it works
 
@@ -202,23 +205,25 @@ npm ci                # install
 npm start             # build the windows, then run the app
 npm run cli           # run the app from the command line
 npm test              # run the tests
-npm run check         # build, svelte-check, tests, syntax check
+npm run check         # build, lint, svelte-check, tests, syntax check
 npm run test:electron # the checks that need a real Electron window
-npm run shots         # re-take the screenshots in this file
+npm run shots         # re-take the screenshots in this file (English only)
 npm run dist          # build for all three platforms
 npm run release:notes 1.1.0   # the release notes of a version
 ```
 
-`npm test` runs the Node test runner over `test/puuush.test.js` and
-`test/regressions.test.js`. `npm run check` builds the windows, runs
-`svelte-check` over the components, adds `node --check` on `src/main.js`,
-`src/upload.js` and `server/index.js`, and that is what CI runs.
+`npm test` runs the Node test runner over `test/puuush.test.js`,
+`test/regressions.test.js` and `test/editor.test.js`. `npm run check` builds
+the windows, runs ESLint and `svelte-check` over the components, adds
+`node --check` on every source file of the main process and of the server,
+and that is what CI runs.
 
 `npm run test:electron` opens the real windows: the region picker has to
 confirm a frame, cancel with Esc, and must not publish the whole screen for a
-thin drag; the settings window has to write what the person chose to disk; the
-recording has to produce a real WebM with a sound track, and that file has to
-reach the server and come back by its own link.
+thin drag; the settings window has to write what the person chose to disk;
+the editor has to open after a region is picked and to upload what it
+produced; the recording has to produce a real WebM with a sound track, and
+that file has to reach the server and come back by its own link.
 
 The interface is built on the [monos-ui](https://github.com/aa-blinov/monos-ui)
 kit: Svelte 4, a Tailwind preset and a layer of tokens. The kit is not on npm
@@ -247,11 +252,17 @@ instead of quietly disappearing.
 | `src/main.js` | The tray, the hotkey, the region picker, the settings window. |
 | `src/cli.js`, `src/selftest.js`, `src/hotkey.js` | The command line mode, `--selftest`, hotkey parsing. |
 | `src/capture.js` | The screen capture and the crop. |
+| `src/recorder.js` | The recording session: streams, WebM/GIF on the disk, pause and stop. |
+| `src/editor.js` | The screenshot editor window. |
 | `src/upload.js` | The upload targets and the fallback order. |
+| `src/s3.js` | The S3/MinIO target, signed with SigV4 on this machine. |
 | `src/store.js` | The settings file. |
-| `renderer/` | The sources of the two windows: Svelte, Tailwind, the kit. |
+| `src/i18n.js`, `src/locales/` | The language of the main process and the two dictionaries. |
+| `src/local-server.js` | The local share: the file is already on the disk, and this serves it while the app is open. |
+| `renderer/` | The sources of the windows: Svelte, Tailwind, the kit. |
 | `src/renderer/` | The built windows. Not in git, built by `npm run build:renderer`. |
 | `server/index.js` | The upload receiver. |
+| `site/` | The published site. Plain HTML and CSS, served by GitHub Pages as it is. |
 | `test/electron/` | The checks that need a real Electron window. |
 | `assets/` | The icons and the tray images. |
 

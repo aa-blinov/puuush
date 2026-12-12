@@ -1,33 +1,34 @@
  'use strict';
 /**
- * Мост для страницы записи.
+ * The bridge for the recording page.
  *
- * Отдельный preload, как у окна выбора области: странице записи не нужны ни
- * ключ записи, ни адрес сервера, ни загрузка произвольного файла. Здесь
- * ровно то, что нужно записи: разметка экранов, куски файла и команды.
+ * A separate preload, like the region picker window has: the recording page
+ * needs neither the write key, nor the server address, nor the upload of an
+ * arbitrary file. What is here is exactly what the recording needs: the
+ * screen layout, file chunks and commands.
  */
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('puuush', {
-  /** Раскладка экранов, флаги звука и куда всё складывать. */
+  /** The screen layout, the audio flags and where to put everything. */
   recLayout: () => ipcRenderer.invoke('puuush:rec-layout'),
 
-  /** Кусок записанного файла. invoke ждёт, пока главный процесс его примет. */
+  /** A chunk of the recorded file. invoke waits until main has taken it. */
   recChunk: (bytes) => ipcRenderer.invoke('puuush:rec-chunk', bytes),
 
-  /** Запись началась; info говорит, какие звуковые источники вошли. */
+  /** The recording has started; info tells which audio sources went in. */
   recStarted: (info) => ipcRenderer.invoke('puuush:rec-started', info),
 
-  /** Запись остановилась. */
+  /** The recording has stopped. */
   recStopped: () => ipcRenderer.invoke('puuush:rec-stopped'),
 
-  /** Ошибка записи. */
+  /** A recording error. */
   recError: (message) => ipcRenderer.invoke('puuush:rec-error', message),
 
-  /** Команда «остановить». */
+  /** The "stop" command. */
   onStop: (cb) => ipcRenderer.on('puuush:rec-stop', () => cb()),
 
-  /** Пауза и продолжение: MediaRecorder делает это сам. */
+  /** Pause and resume: MediaRecorder does that on its own. */
   onPause: (cb) => ipcRenderer.on('puuush:rec-pause', () => cb()),
   onResume: (cb) => ipcRenderer.on('puuush:rec-resume', () => cb()),
 

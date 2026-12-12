@@ -1,8 +1,8 @@
 /**
- * Настройки Svelte.
+ * The Svelte settings.
  *
- * Сборку ведёт Vite (vite.config.mjs), поэтому здесь ничего настраивать не
- * нужно: файл нужен только svelte-check, который иначе не понимает, как
- * компилировать компоненты.
+ * The build is driven by Vite (vite.config.mjs), so there is nothing to
+ * configure here: the file is needed only by svelte-check, which otherwise
+ * does not understand how to compile the components.
  */
 export default {};

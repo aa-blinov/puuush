@@ -26,25 +26,25 @@
         "role": "tertiary",
         "displayName": "Olive",
         "canonical": "#b8bb26",
-        "tonalRamp": ["#5f5f0e", "#98971a", "#b8bb26"]
+        "tonalRamp": ["#5f5e0e", "#98971a", "#b8bb26"]
       }
     },
     "typographyMeta": {
-      "body": { "displayName": "Body", "purpose": "Подписи полей и основной текст, 13px." },
-      "title": { "displayName": "Title", "purpose": "Заголовок окна, один раз на экран, 20px bold." },
-      "label": { "displayName": "Label", "purpose": "Заголовки разделов и метки: капс, 11px, разрядка 0.12em." },
-      "hint": { "displayName": "Hint", "purpose": "Пояснения под полями, 12px, не длиннее 75ch." },
-      "tag": { "displayName": "Tag", "purpose": "Статусные метки, капс, 11px." }
+      "body": { "displayName": "Body", "purpose": "Field labels and the main text, 13px." },
+      "title": { "displayName": "Title", "purpose": "The window title, once per screen, 20px bold." },
+      "label": { "displayName": "Label", "purpose": "Section headings and marks: caps, 11px, letter spacing 0.12em." },
+      "hint": { "displayName": "Hint", "purpose": "Explanations under the fields, 12px, no longer than 75ch." },
+      "tag": { "displayName": "Tag", "purpose": "Status marks, caps, 11px." }
     },
     "shadows": [],
     "motion": [
-      { "name": "state-change", "value": "200ms", "purpose": "Смена цвета линии поля и прозрачности кнопки при наведении и фокусе. Отключается при prefers-reduced-motion." }
+      { "name": "state-change", "value": "200ms", "purpose": "The change of the line of the field and of the opacity of the button on hover and focus. It is turned off under prefers-reduced-motion." }
     ],
     "breakpoints": [
       { "name": "window", "value": "720px" }
     ],
     "radii": [
-      { "name": "ui", "value": "6px", "purpose": "Единственный радиус: метки, клавиши, баннер, пилюля подсказки." }
+      { "name": "ui", "value": "6px", "purpose": "The only radius: the tags, the keys, the banner, the hint pill." }
     ],
     "fontFiles": [
       "src/fonts/jetbrains-mono-latin.woff2",
@@ -58,15 +58,15 @@
       "name": "Text Button",
       "kind": "button",
       "refersTo": "button-text",
-      "description": "Кнопка без рамки: капс, разрядка, наведение гасит яркость.",
-      "html": "<button class=\"ds-btn\">Проверить</button>",
+      "description": "A button without a frame: caps, letter spacing, the hover dims the brightness.",
+      "html": "<button class=\"ds-btn\">Check</button>",
       "css": ".ds-btn { min-height: 32px; padding: 0 12px; background: #ebdbb2; color: #282828; border: 1px solid #ebdbb2; border-radius: 6px; font: 600 11px/1.45 'Medeo Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: opacity 200ms; } .ds-btn:hover { opacity: 0.85; } .ds-btn:focus-visible { outline: 2px solid #ebdbb2; outline-offset: 2px; }"
     },
     {
       "name": "Underline Field",
       "kind": "input",
       "refersTo": "field-underline",
-      "description": "Поле без рамки: только нижняя линия.",
+      "description": "A field without a frame: only the bottom line.",
       "html": "<input class=\"ds-field\" placeholder=\"https://media.example.com\">",
       "css": ".ds-field { height: 32px; width: 100%; padding: 0; background: transparent; color: #ebdbb2; border: 0; border-bottom: 1px solid #928374; font: 13px 'Medeo Mono', monospace; caret-color: #ebdbb2; } .ds-field::placeholder { color: #a89984; } .ds-field:focus-visible { outline: none; border-bottom-color: #ebdbb2; box-shadow: 0 1px 0 0 #ebdbb2; }"
     },
@@ -74,47 +74,47 @@
       "name": "Status Tag",
       "kind": "chip",
       "refersTo": "tag",
-      "description": "Статусная метка: готов, ок, ошибка, в работе.",
-      "html": "<span class=\"ds-tag ds-tag-ok\">готов</span>",
+      "description": "A status mark: ready, ok, error, busy.",
+      "html": "<span class=\"ds-tag ds-tag-ok\">ready</span>",
       "css": ".ds-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid #504945; border-radius: 6px; color: #a89984; font: 500 10px/1 'Medeo Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; } .ds-tag-ok { color: #b8bb26; border-color: #b8bb26; } .ds-tag-bad { color: #ff8a7a; border-color: #ff8a7a; }"
     },
     {
       "name": "Overlay Hint",
       "kind": "custom",
       "refersTo": "overlay-pill",
-      "description": "Пилюля подсказки поверх выбора области.",
-      "html": "<div class=\"ds-pill\"><kbd>Enter</kbd> подтвердить, <kbd>Esc</kbd> отменить</div>",
+      "description": "The hint pill over the region selection.",
+      "html": "<div class=\"ds-pill\"><kbd>Enter</kbd> confirm, <kbd>Esc</kbd> cancel</div>",
       "css": ".ds-pill { padding: 8px 12px; border-radius: 6px; border: 1px solid #504945; background: rgba(40, 40, 40, 0.94); color: #ebdbb2; font: 12px/1.5 'Medeo Mono', monospace; white-space: nowrap; } .ds-pill kbd { font: 600 11px/1 'Medeo Mono', monospace; padding: 3px 6px; margin: 0 1px; border-radius: 6px; border: 1px solid #928374; background: #3c3836; color: #ebdbb2; }"
     }
   ],
   "narrative": {
-    "northStar": "Карточка на столе",
-    "overview": "Скриншот уходит туда же, где лежат заметки monos: тёплая бумага, чернила и одна моноширинная гарнитура. Приложение живёт в трее и появляется на секунды, поэтому оно выглядит как часть той же линейки. Тёмная тема основная, светлая идёт по системе.",
+    "northStar": "A card on the table",
+    "overview": "The screenshot goes where the monos notes already lie: warm paper, ink and one monospace family. The application lives in the tray and shows itself for seconds, so it looks like a part of the same line. The dark theme is the primary one, the light one follows the system.",
     "keyCharacteristics": [
-      "тёплые фоны и чернила, без чистого белого и чистого чёрного",
-      "один шрифт на всё окно: Medeo Mono",
-      "метки капсом с разрядкой, основной текст обычного регистра",
-      "плоско в покое: тени не используются",
-      "состояние показывается цветом и текстом сразу"
+      "warm grounds and ink, without a pure white and without a pure black",
+      "one font across the whole window: Medeo Mono",
+      "marks in caps with letter spacing, the main text in ordinary case",
+      "flat at rest: no shadows are used",
+      "the state is shown by colour and by text at the same time"
     ],
     "rules": [
-      { "name": "The Warm Ground Rule", "body": "Фоны тёплые по построению. Чистые #ffffff и #000000 в окнах не появляются.", "section": "colors" },
-      { "name": "The Contrast Floor Rule", "body": "Текст не ниже 4.5:1, подчёркивание полей и кольцо фокуса не ниже 3:1 (WCAG 1.4.11).", "section": "colors" },
-      { "name": "The One Face Rule", "body": "Окно не смешивает гарнитуры. Все тексты Medeo Mono.", "section": "typography" },
-      { "name": "The Flat-By-Default Rule", "body": "Окна плоские всегда. Отделяет рамка или смена цвета.", "section": "elevation" }
+      { "name": "The Warm Ground Rule", "body": "The grounds are warm by construction. The pure #ffffff and #000000 do not appear in the windows.", "section": "colors" },
+      { "name": "The Contrast Floor Rule", "body": "The text is not below 4.5:1, the underline of the fields and the focus ring are not below 3:1 (WCAG 1.4.11).", "section": "colors" },
+      { "name": "The One Face Rule", "body": "The window does not mix families. All the texts are Medeo Mono.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "The windows are flat at all times. A border or a change of colour sets apart.", "section": "elevation" }
     ],
     "dos": [
-      "Do читать цвета через переменные темы, не писать hex внутри правил.",
-      "Do проверять новое окно в тёмной теме первой, светлую потом.",
-      "Do держать подчёркнутые поля и текстовые кнопки: это и есть линейка.",
-      "Do писать состояние цветом и текстом сразу."
+      "Do read the colours through the theme variables, and do not write a hex inside a rule.",
+      "Do check a new window in the dark theme first and the light one second.",
+      "Do keep the underlined fields and the text buttons: that is the line.",
+      "Do write the state with colour and with text at the same time."
     ],
     "donts": [
-      "Don't вводить залитые, рамочные или таблеточные кнопки.",
-      "Don't ставить тени в покое.",
-      "Don't использовать системный шрифт вместо Medeo Mono.",
-      "Don't красить функциональные цвета ради украшения.",
-      "Don't брать чистый белый или чистый чёрный для фона окна."
+      "Don't bring in filled, framed or pill-shaped buttons.",
+      "Don't put shadows at rest.",
+      "Don't use the system font instead of Medeo Mono.",
+      "Don't paint the functional colours for decoration.",
+      "Don't take a pure white or a pure black for the ground of a window."
     ]
   }
 }

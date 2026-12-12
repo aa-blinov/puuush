@@ -1,18 +1,21 @@
 <script>
   /**
-   * Окно настроек.
+   * The settings window.
    *
-   * Три правила, которые это окно обязано соблюдать:
-   * 1. Окно не имеет права сказать «готово», когда операция не удалась.
-   * 2. Любой отказ IPC обязан вернуть интерфейс в исходное состояние, а не
-   *    оставить его в вечном ожидании.
-   * 3. Всё, что можно сделать мышью, должно делаться с клавиатуры.
+   * Three rules this window has to keep:
+   * 1. The window has no right to say "done" when the operation failed.
+   * 2. Any IPC refusal has to put the interface back into its original
+   *    state instead of leaving it waiting forever.
+   * 3. Everything that can be done with the mouse has to be doable from
    *
-   * Разметка собрана на ките @monos/ui: значения цветов не названы ни разу,
-   * всё поведение живёт в состоянии, а разметка только показывает его.
+   *    the keyboard.
+   * The markup is built on the @monos/ui kit: no colour value is named
+   * once, all the behaviour lives in the state, and the markup only
    *
-   * Слова приходят из словаря: $t('ui.close'). Язык по умолчанию английский,
-   * русский включается здесь же, в первом разделе.
+   * shows it.
+   * The words come from the dictionary: $t('ui.close'). The default
+   * language is English, Russian is switched on right here, in the first
+   * section.
    */
   import {
     Accordion,
@@ -41,48 +44,49 @@
 
   const bridge = window.puuush;
   const isMac = bridge.platform === 'darwin';
-  // Автозапуск Electron умеет только на macOS и Windows: на Linux чекбокс
-  // обещал бы то, чего не будет.
+  // Electron can launch at login only on macOS and Windows: on Linux the
+  // checkbox would promise something that will not be there.
   const canLaunchAtLogin = isMac || bridge.platform === 'win32';
 
-  /** Настройки целиком: то, что сервер вернул на последний запрос. */
+  /** The settings as a whole: what the server returned on the last request. */
   let settings = {};
 
-  /** Список хостингов и варианты выпадающего списка. */
+  /** The list of hosts and the options of the dropdown. */
   let hosts = [];
   let hostOptions = [];
 
-  /** Подключённые экраны для выбора того, что записывать. */
+  /** The connected screens, for choosing what to record. */
   let displays = [];
   let screenOptions = [];
 
-  /** Почему файл настроек не прочитан. Пусто — значит, всё в порядке. */
+  /** Why the settings file was not read. Empty — everything is fine. */
   let brokenReason = '';
 
-  /** Строка состояния операции: что делаем и чем кончилось. */
+  /** The status line of the operation: what we do and how it ended. */
   let status = { kind: '', text: '', url: '' };
 
-  /** Ответ на проверку своего сервера. */
+  /** The answer to the check of the own server. */
   let serverState = { kind: '', text: '' };
 
-  /** Проверка скорости облачных хостингов. */
+  /** The speed test of the cloud hosts. */
   let speedTesting = false;
   let speedResults = [];
 
-  /** Локальная ссылка на последний файл: работает, пока открыто приложение. */
+  /** The local link to the last file: it works while the app is open. */
   let localUrl = '';
 
-  /** Идёт ли запись экрана прямо сейчас. */
+  /** Whether a screen recording is running right now. */
   let recording = false;
   let recordingBusy = false;
 
-  /** Поля формы. Тексты двух комбинаций: сама комбинация или подсказка про запись. */
+  /** The form fields. The texts of two combinations: the combination itself
+   * or a hint about recording. */
   let hotkeyTexts = { hotkey: '', imageHotkey: '', recordHotkey: '', pauseHotkey: '' };
-  /** Поле, которое ждёт новую комбинацию, либо null. */
+  /** The field that waits for a new combination, or null. */
   let listening = null;
-  /** Поле, чья последняя комбинация не прошла проверку модификатора. */
+  /** The field whose last combination did not pass the modifier check. */
   let hotkeyInvalidField = '';
-  /** Адрес своего сервера не парсится как URL (в отличие от «не отвечает»). */
+  /** The address of the own server does not parse as a URL (unlike "does not answer"). */
   let ownUrlMalformed = false;
   let s3EndpointInvalid = false;
   let theme = 'system';
@@ -92,7 +96,7 @@
   let host = 'auto';
   let ownUrl = '';
   let ownKey = '';
-  /** Поля S3/MinIO. Пустой публичный адрес значит «endpoint вместе с бакетом». */
+  /** The S3/MinIO fields. An empty public address means "endpoint with the bucket". */
   let s3Endpoint = '';
   let s3Bucket = '';
   let s3Region = '';
@@ -113,24 +117,24 @@
   let recordFormat = 'video';
   let recordFps = '30';
   let recordMicGain = '1';
-  /** Можно ли записать системный звук на этой системе. */
+  /** Whether the system sound can be recorded on this system. */
   const systemAudioPossible = bridge.platform === 'win32';
 
-  /** Служебное. */
+  /** Internal. */
   let ownUrlInvalid = false;
   let verifying = false;
-  /** Файл, взятый перетаскиванием или диалогом. */
+  /** A file taken by a drop or by a dialog. */
   let picked = [];
 
   // -------------------------------------------------------------------------
-  // Производные значения
+  // Derived values
   // -------------------------------------------------------------------------
 
   $: ownVisible = host === 'own' || host === 'auto';
   $: if (typeof document !== 'undefined') document.title = $t('tray.settingsTitle');
   $: document.documentElement.lang = $lang;
   $: ownReady = Boolean(ownUrl.trim() && ownKey.trim());
-  // S3 и свой сервер — равноправные приватные цели: обе показываются в авто.
+  // S3 and the own server are equal private targets: both show up in auto.
   $: s3Visible = host === 's3' || host === 'auto';
   $: s3Ready = Boolean(s3Endpoint.trim() && s3Bucket.trim() && s3Access.trim() && s3Secret.trim());
   $: nextTarget = describeNextTarget(host, ownReady, s3Ready, hosts, $t);
@@ -151,7 +155,7 @@
     meta: r.ok ? speedText(r.ms) : $t('ui.speed.unreachable'),
     ok: r.ok,
   }));
-  // Куда девать готовую запись и с каким усилением писать микрофон.
+  // Where to put the finished recording, and with what gain to write the microphone.
   $: targetOptions = buildTargetOptions($t);
   $: photoOptions = buildPhotoOptions($t);
   $: areaOptions = buildAreaOptions($t);
@@ -160,22 +164,21 @@
   $: gainOptions = buildGainOptions($t);
 
   /**
-   * Подпись хостинга для человека.
+   * The caption of a host for the person.
    *
-   * Внутри приложения хостинг зовется коротким именем, а человек видит
-   * понятное: свой сервер, catbox, uguu.
+   * Inside the app a host is called by a short name, and the person sees
+   * a clear one: own server, catbox, uguu.
    */
   function hostLabel(name) {
-    // Старая история хранила «свой box» до того, как у своего сервера
-    // появилось внутреннее имя. Старые строки не должны выглядеть по-русски
-    // в английском окне.
+    // The old history stored the legacy "own box" name before the own server got an
+    // inner name. The old strings must not look Russian in an English window.
     const id = name === 'свой box' ? 'own' : name;
     const key = `host.${id}`;
     const label = $t(key);
     return label === key ? id : label;
   }
 
-  /** Куда девать готовую запись. */
+  /** Where to put the finished recording. */
   function buildTargetOptions(tr) {
     return [
       { value: 'link', label: tr('ui.option.video.link') },
@@ -184,7 +187,7 @@
     ];
   }
 
-  /** Что делать со снимком. */
+  /** What to do with the shot. */
   function buildPhotoOptions(tr) {
     return [
       { value: 'link', label: tr('ui.option.photo.link') },
@@ -192,7 +195,7 @@
     ];
   }
 
-  /** Область записи. */
+  /** The area of the recording. */
   function buildAreaOptions(tr) {
     return [
       { value: 'screen', label: tr('ui.option.area.screen') },
@@ -201,7 +204,7 @@
     ];
   }
 
-  /** Формат: видео со звуком или GIF без звука. */
+  /** The format: video with sound or GIF without. */
   function buildFormatOptions(tr) {
     return [
       { value: 'video', label: tr('ui.option.format.video') },
@@ -216,7 +219,7 @@
     ];
   }
 
-  /** Усиление микрофона: тихий голос на записи лечится здесь. */
+  /** The gain of the microphone: a quiet voice in a recording is fixed here. */
   function buildGainOptions(tr) {
     return [
       { value: '1', label: tr('ui.option.gain.100') },
@@ -225,7 +228,7 @@
     ];
   }
 
-  /** Выбор экрана: курсор, конкретный монитор или все мониторы в одном кадре. */
+  /** The choice of the screen: the cursor, a particular monitor or all the monitors in one frame. */
   function buildScreenOptions(list, tr, current) {
     const options = [
       { value: 'cursor', label: tr('ui.screen.cursor') },
@@ -247,7 +250,7 @@
     return options;
   }
 
-  /** Акселератор Electron — в формат кита (`mod+shift+s`) для диалога помощи. */
+  /** An Electron accelerator in the kit format (`mod+shift+s`) for the help dialog. */
   function toKitKeys(accel) {
     if (!accel) return '';
     return String(accel)
@@ -277,9 +280,9 @@
   ];
 
   function buildHostOptions(list, tr, order, ownIsReady, s3IsReady) {
-    // В режиме «авто» первым будет тот хостинг, который измерила проверка
-    // скорости. Показывать при этом статический список — значит обещать не
-    // тот порядок, в котором приложение действительно пойдёт.
+    // In "auto" mode the first host is the one the speed test measured.
+    // Showing a static list meanwhile means promising an order that is not
+    // the one the app will really go in.
     const byName = new Map(list.map((h) => [h.name, h]));
     const names = [];
     for (const name of Array.isArray(order) ? order : []) {
@@ -295,8 +298,9 @@
         const h = byName.get(name);
         return {
           value: h.name,
-          // Потолок файла виден прямо в списке: у временных хостингов он
-          // больше, чем у постоянных, и для записи встречи это важно.
+          // The file ceiling is visible right in the list: the temporary
+          // hosts have a higher one than the permanent ones, and that
+          // matters for a recording of a meeting.
           label: h.max
             ? `${tr(`host.${h.name}`)} — ${Math.round(h.max / 1048576)} ${tr('ui.size.mb')}`
             : tr(`host.${h.name}`),
@@ -306,12 +310,12 @@
   }
 
   /**
-   * Проверка скорости облачных хостингов.
+   * The speed test of the cloud hosts.
    *
-   * Задержка до одного и того же хостинга из разных регионов разная, и
-   * угадать её нельзя. Проверка загружает маленький файл в каждый хостинг,
-   * показывает время и сохраняет порядок: в режиме «авто» быстрые
-   * пробуются первыми.
+   * The latency to one and the same host differs by region, and it
+   * cannot be guessed. The test uploads a small file to every host,
+   * shows the time and saves the order: in "auto" mode the fast ones
+   * are tried first.
    */
   async function testHosts() {
     if (speedTesting) return;
@@ -335,7 +339,7 @@
     }
   }
 
-  /** Время для человека: миллисекунды, секунды для долгих ответов. */
+  /** The time for the person: milliseconds, seconds for the long answers. */
   function speedText(ms) {
     if (ms == null) return '';
     if (ms < 1000) return `${ms} ${$t('ui.speed.ms')}`;
@@ -343,13 +347,13 @@
   }
 
   /**
-   * Куда уйдёт следующий снимок.
+   * Where the next shot will go.
    *
-   * Свою приватность обещать можно только когда сервер реально настроен.
-   * В режиме «авто» пустой сервер молча пропускается, и файл уходит на
-   * публичный хостинг — раньше здесь стояло «уйдёт на свой сервер», и на
-   * чистой установке это была ложь ровно в том месте, где продукт обещает
-   * человеку приватность.
+   * Privacy can only be promised when the server is really set up.
+   * In "auto" mode an empty server is silently skipped, and the file goes
+   * to a public host — it used to say "it will go to your own server"
+   * here, and on a clean install that was a lie in exactly the place
+   * where the product promises the person privacy.
    */
   function describeNextTarget(currentHost, ownIsReady, s3IsReady, list, tr) {
     if (currentHost === 'own') {
@@ -365,9 +369,9 @@
       };
     }
     if (currentHost === 'auto') {
-      // Авто пробует приватные цели по очереди, и человек должен видеть,
-      // какая из них сегодня первая: иначе обещание адреса не совпадёт
-      // с тем, куда файл уйдёт на самом деле.
+      // Auto tries the private targets one by one, and the person must
+      // see which of them is first today: otherwise the promised address
+      // does not match where the file really goes.
       if (ownIsReady) return { text: tr('ui.next.autoReady'), warn: false };
       if (s3IsReady) return { text: tr('ui.next.autoS3Ready'), warn: false };
       return { text: tr('ui.next.autoMissing'), warn: true };
@@ -377,7 +381,7 @@
     return { text: tr('ui.next.public', { host: name }), warn: true };
   }
 
-  /** Слово состояния операции: цвет несёт точка, слово остаётся читаемым. */
+  /** The word of the operation state: the colour carries the dot, the word stays readable. */
   function describeStateTag(kind, tr) {
     if (kind === 'bad') return { label: tr('ui.state.bad'), tone: 'danger' };
     if (kind === 'ok') return { label: tr('ui.state.ok'), tone: 'success' };
@@ -386,15 +390,15 @@
   }
 
   // -------------------------------------------------------------------------
-  // Статус
+  // Status
   // -------------------------------------------------------------------------
 
   let statusRevertTimer = null;
   function setStatus(text, kind = '', url = '') {
     status = { kind, text, url };
     if (statusRevertTimer) clearTimeout(statusRevertTimer);
-    // Бейдж READY — исходное состояние: итог операции не должен висеть на нём
-    // до следующей операции. Текст результата при этом остаётся.
+    // The READY badge is the original state: the outcome of the operation
+    // must not sit on it until the next operation. The result text stays.
     if (kind === 'ok' || kind === 'bad') {
       statusRevertTimer = setTimeout(() => {
         status = { ...status, kind: '' };
@@ -411,10 +415,10 @@
   }
 
   // -------------------------------------------------------------------------
-  // Сохранение
+  // Saving
   // -------------------------------------------------------------------------
 
-  /** Раскладывает настройки по полям формы. */
+  /** Spreads the settings over the form fields. */
   function applySettings(next) {
     settings = next;
     hotkeyTexts = {
@@ -448,18 +452,19 @@
     recordFps = Number(next.recordFps) === 60 ? '60' : '30';
     recordMicGain = String(Number(next.recordMicGain) === 2 ? 2 : Number(next.recordMicGain) === 1.5 ? 1.5 : 1);
     saveDir = next.saveDir || '';
-    // Язык меняем вместе с настройками: окно перерисовывается само, а
-    // главный процесс узнаёт о новом языке из сохранения.
+    // The language changes together with the settings: the window repaints
+    // itself, and the main process learns the new language from the save.
     if (next.lang) setLang(next.lang);
     theme = next.theme || 'system';
     applyThemeMode(theme);
   }
 
   /**
-   * Сохраняет правку.
+   * Saves the change.
    *
-   * При отказе поля возвращаются к тому, что действительно лежит на диске:
-   * показывать несохранённое значение нельзя, после перезапуска всё откатится.
+   * On a refusal the fields go back to what really lies on the disk:
+   * an unsaved value must not be shown, after a restart it would be
+   * rolled back anyway.
    */
   async function save(patch) {
     try {
@@ -470,36 +475,37 @@
       try {
         applySettings(await bridge.getSettings());
       } catch (ignored) {
-        /* файл настроек недоступен целиком, баннер об этом уже показан */
+        /* the settings file is not readable as a whole, the banner about it is already shown */
       }
       return false;
     }
   }
 
   // -------------------------------------------------------------------------
-  // Язык
+  // Language
   // -------------------------------------------------------------------------
 
   /**
-   * Переключение языка.
+   * The switching of the language.
    *
-   * Язык сохраняется тем же запросом, что и остальные настройки: отдельный
-   * канал означал бы, что язык может разойтись с остальным файлом.
+   * The language is saved by the same request as the rest of the settings:
+   * a separate channel would mean the language could drift from the rest
+   * of the file.
    */
   async function onLangChange(event) {
     const next = event && event.detail ? event.detail.value : $lang;
     setLang(next);
     if (!(await save({ lang: next }))) {
-      // Сохранение не вышло: язык возвращается к тому, что на диске.
+      // The save did not go through: the language goes back to what is on disk.
       applySettings(settings);
       return;
     }
-    // Список хостингов приходит с подписями главного процесса, а значит
-    // тоже должен быть перечитан на новом языке.
+    // The list of hosts comes with the captions of the main process, and so
+    // it has to be re-read in the new language too.
     await initHosts();
   }
 
-  /** Оформление: выбор применяется сразу, а сохранение откатывает при отказе. */
+  /** The look: the choice applies at once, and the save rolls it back on a refusal. */
   async function onThemeChange(event) {
     const next = event && event.detail ? event.detail.value : theme;
     theme = next;
@@ -510,7 +516,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // Хоткей
+  // Hotkey
   // -------------------------------------------------------------------------
 
   function startListening(field) {
@@ -528,8 +534,8 @@
 
   async function onWindowKeydown(event) {
     if (listening) {
-      // Tab должен уводить с поля. Раньше preventDefault срабатывал на любую
-      // клавишу, и из режима прослушивания нельзя было выйти с клавиатуры.
+      // Tab has to take away from the field. preventDefault used to fire
+      // on any key, and the listening mode could not be left with the keyboard.
       if (event.key === 'Tab') return stopListening();
       event.preventDefault();
       event.stopPropagation();
@@ -537,7 +543,7 @@
       if (event.key === 'Backspace' || event.key === 'Delete') {
         const f = listening;
         stopListening();
-        // У необязательной паузы Backspace ещё и очищает значение.
+        // On the optional pause the Backspace also clears the value.
         if (f === 'pauseHotkey') {
           await save({ pauseHotkey: '' });
           hotkeyTexts = { ...hotkeyTexts, pauseHotkey: '' };
@@ -545,37 +551,39 @@
         return;
       }
       const combo = keyFromEvent(event);
-      // Обязателен хотя бы один модификатор. Без него globalShortcut забирает
-      // клавишу у всех приложений сразу: Enter перестаёт работать везде,
-      // включая это окно, из которого его только что выбрали.
-      // Shift один не считается: Shift+A отнял бы заглавную A у всех программ.
+      // At least one modifier is required. Without it globalShortcut takes
+      // the key away from every application at once: Enter stops working
+      // everywhere, including this window it was just picked from.
+      // Shift alone does not count: Shift+A would take the capital A away
+      // from every program.
       if (!combo || !combo.split('+').slice(0, -1).some((p) => p !== 'Shift')) {
-        // Отказ должен быть виден: молчащее поле выглядело как «не слушает».
+        // The refusal has to be visible: a silent field looked like "not listening".
         hotkeyInvalidField = listening;
         return;
       }
       const field = listening;
       stopListening();
       const ok = await save({ [field]: combo });
-      // Флаг применения называется по полю: hotkeyApplied, imageHotkeyApplied.
+      // The flag of the application is named after the field: hotkeyApplied,
+      // imageHotkeyApplied.
       const taken = ok && settings && settings[`${field}Applied`] === false;
       if (taken) {
-        // Главный процесс откатил поле на прежнюю комбинацию и занял её заново:
-        // в поле остаётся она, а не та, что занята.
+        // The main process rolled the field back to the old combination
+        // and took it again: the field keeps the old one, not the taken one.
         fail($t('ui.hotkeyTaken', { hotkey: prettyCombo(combo, isMac) }));
       }
       if (!ok || taken) {
-        // save() при отказе перечитал настоящие настройки, но оптимистично
-        // присвоенное значение комбинации затирало их обратно: поле показывало
-        // комбинацию, которой на самом деле нет.
+        // save() re-read the real settings on a refusal, but the optimistically
+        // assigned value of the combination wiped them back: the field showed
+        // a combination that does not exist.
         hotkeyTexts = { ...hotkeyTexts, [field]: prettyCombo(settings[field], isMac) };
         return;
       }
       hotkeyTexts = { ...hotkeyTexts, [field]: prettyCombo(combo, isMac) };
       return;
     }
-    // Escape занят записью хоткея и закрывать не должен; вне записи он
-    // закрывает окно, если фокус не в поле ввода.
+    // Escape is taken by the hotkey recording and must not close; outside
+    // of a recording it closes the window if the focus is not in an input.
     if (event.key === 'Escape') {
       const t = event.target;
       const inField = t instanceof Element && t.closest('input, select, textarea');
@@ -605,7 +613,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // Хостинг
+  // Hosting
   // -------------------------------------------------------------------------
 
   async function onHostChange(event) {
@@ -630,9 +638,9 @@
   }
 
   /**
-   * Поля S3 пишутся по одному обработчику: ид поля из разметки превращается
-   * в имя настройки по табличке, и имя не может разойтись со схемой — store
-   * не примет ключа, которого в схеме нет.
+   * The S3 fields are written by one handler: the id of the field out of
+   * the markup turns into the name of the setting by the table, and the
+   * name cannot drift from the schema — the store does not take a key that
    */
   async function onS3Change(event) {
     const source = event && event.detail && event.detail.target ? event.detail : event;
@@ -658,10 +666,10 @@
   }
 
   /**
-   * Склонение числительного: 1 файл, 2 файла, 5 файлов.
+   * The plural of the noun: 1 file, 2 files, 5 files.
    *
-   * Правило разное: в русском после 1 идёт один, после 2-4 — два, после
-   * остальных — много; в английском после 1 один, после остальных много.
+   * The rule is different: in Russian after 1 comes one, after 2-4 two,
+   * after the rest many; in English after 1 one, after the rest many.
    */
   function plural(n) {
     const one = $t('ui.files.one');
@@ -677,7 +685,7 @@
     return n === 1 ? one : many;
   }
 
-  /** Размер для человека: килобайты до мегабайта, потом мегабайты. */
+  /** The size for the person: kilobytes up to a megabyte, then megabytes. */
   function humanSize(bytes) {
     if (bytes < 1048576) {
       return `${Math.max(1, Math.round(bytes / 1024))} ${$t('ui.size.kb')}`;
@@ -691,9 +699,10 @@
     verifying = true;
     const own = { base_url: ownUrl.trim(), write_key: ownKey.trim() };
     try {
-      // Сохраняем раньше проверки: поля пишутся по уходу фокуса, и без этого
-      // проверка ушла бы на старый адрес. Отказ сохранения проверку отменяет,
-      // иначе рядом встанут зелёная и красная строки о разных вещах.
+      // We save before the check: the fields are written on the way out of
+      // focus, and without this the check would go to the old address. A
+      // refusal of the save cancels the check, otherwise a green and a
+      // red line about different things stand side by side.
       if (!(await save({ own }))) {
         serverState = { kind: 'bad', text: $t('ui.server.saveFailed') };
         return;
@@ -715,22 +724,23 @@
         };
         brokenReason = '';
       } catch (e) {
-        // Поле адреса помечается, когда проверка провалилась: красный контур видно
-        // без чтения строки.
+        // The address field is marked when the check failed: the red
+        // outline is visible without reading the line.
         ownUrlInvalid = true;
-        // Electron добавляет к ошибке IPC служебный префикс: пользователю он не нужен.
+        // Electron adds a service prefix to an IPC error: the person does not need it.
         const raw = e && e.message ? e.message : String(e);
         const detail = raw.replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
         serverState = { kind: 'bad', text: $t('ui.server.bad', { detail }) };
       }
     } finally {
-      // Пока проверка идёт, кнопка заблокирована: повторный клик слал бы второй запрос.
+      // While the check runs the button is disabled: a second click would send
+      // a second request.
       verifying = false;
     }
   }
 
   // -------------------------------------------------------------------------
-  // Поведение
+  // Behaviour
   // -------------------------------------------------------------------------
 
   async function onOpenAfterUploadChange() {
@@ -778,22 +788,24 @@
   }
 
   async function onRecordMicGainChange() {
-    // В настройках лежит число, а поле выбора работает со строками.
+    // The settings hold a number, and the select field works with strings.
     await save({ recordMicGain: Number(recordMicGain) || 1 });
   }
 
   async function onRecordScreenChange() {
-    // Старый boolean пишем рядом: если человек откроет эту же папку в
-    // предыдущей версии, она поймёт хотя бы режим «все экраны».
+    // The old boolean is written next to it: if the person opens the same
+    // folder in the previous version, it will at least understand the
+    // "all screens" mode.
     await save({ recordScreen, recordAllScreens: recordScreen === 'all' });
   }
 
   /**
-   * Запись экрана из окна настроек.
+   * The screen recording from the settings window.
    *
-   * Та же команда, что и по хоткею: запись идёт, а файл уходит на сервер
-   * после остановки. Кнопка показывает, что происходит, потому что запись
-   * идёт минуту и молчать в это время неправильно.
+   * The same command as by hotkey: the recording runs, and the file goes
+   * to the server after the stop. The button shows what is happening,
+   * because the recording runs for a minute and staying quiet during
+   * it is wrong.
    */
   async function toggleRecording() {
     if (recordingBusy) return;
@@ -802,7 +814,7 @@
       if (recording) {
         await bridge.stopRecording();
       } else {
-        // Обещание живёт до конца загрузки файла, поэтому ждём здесь.
+        // The promise lives until the end of the file upload, so we wait here.
         const r = await bridge.startRecording();
         if (r && r.cancelled) setStatus($t('ui.status.recordCancelled'), 'bad');
       }
@@ -829,7 +841,7 @@
     }
   }
 
-  /** Папка настроек — та же папка данных приложения, где лежит settings.json. */
+  /** The settings folder is the same app data folder where settings.json lies. */
   async function openShotsDir() {
     try {
       await bridge.openShotsDir();
@@ -838,7 +850,7 @@
     }
   }
 
-  /** Перечитать файл настроек с диска: баннер битого файла должен сниматься. */
+  /** Re-read the settings file from the disk: the banner of the broken file has to go. */
   async function retrySettings() {
     try {
       const broken = await bridge.brokenSettings();
@@ -851,7 +863,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // Загрузка: три равноправных пути
+  // Upload: three equal paths
   // -------------------------------------------------------------------------
 
   async function runUpload(label, run) {
@@ -863,8 +875,9 @@
         fail($t('ui.status.noUrl', { label }));
         return null;
       }
-      // Тот же разбор, что и в onProgress: ручные пути не должны быть мягче
-      // хоткей-пути. Раньше privacyDowngraded здесь просто игнорировался.
+      // The same parsing as in onProgress: the manual paths must not be
+      // softer than the hotkey path. privacyDowngraded used to be ignored
+      // here.
       const downgraded = r.privacyDowngraded;
       const head = downgraded
         ? $t('ui.status.downgraded', { host: hostLabel(r.host) })
@@ -878,8 +891,8 @@
       );
       return r;
     } catch (e) {
-      // Раньше здесь исключение пролетало мимо, и метка навсегда зависала
-      // на «загружаю…»: второй клик не помогал, состояние не восстанавливалось.
+      // The exception used to fly past here, and the label stayed forever
+      // on "uploading…": a second click did not help, the state was not restored.
       fail($t('ui.status.failed', { label, error: e && e.message ? e.message : e }));
       return null;
     }
@@ -889,14 +902,14 @@
     await runUpload($t('ui.status.uploadingClipboard'), () => bridge.uploadClipboardImage());
   }
 
-  /** Файл выбран перетаскиванием или диалогом: сразу уходит в загрузку. */
+  /** A file taken by a drop or by a dialog: it goes into the upload at once. */
   async function onFilesPicked(event) {
     const list = (event && event.detail) || [];
-    // Список в поле вкладки нужен только чтобы показать, что файл взяли;
-    // после загрузки он снова пуст.
+    // The list in the tab field is only there to show that a file was taken;
+    // after the upload it is empty again.
     picked = [];
-    // Все файлы по очереди: раньше брался только первый, остальные терялись.
-    // Битый путь одного файла больше не бросает остальные.
+    // All the files one by one: only the first used to be taken, the rest were lost.
+    // A broken path of one file does not throw the rest away any more.
     let failed = 0;
     let noPath = false;
     for (const file of list) {
@@ -914,14 +927,15 @@
   }
 
   // -------------------------------------------------------------------------
-  // Статусы из главного процесса
+  // Statuses from the main process
   // -------------------------------------------------------------------------
 
   bridge.onProgress((p) => {
     if (!p) return;
     if (p.state === 'step') {
-      // Главный процесс шлёт сюда человеческие причины («сервер отверг ключ»,
-      // «ссылка не вывозит файл»). Раньше они уходили в никуда.
+      // The main process sends here the reasons for a person ("the server
+      // refused the key", "the link does not carry the file"). They used to
+      // go nowhere.
       if (p.message) setStatus(p.message, 'busy');
     } else if (p.state === 'recording') {
       recording = true;
@@ -936,8 +950,9 @@
       recording = false;
       setStatus($t('ui.status.recordOnDisk') + (p.file ? ': ' + p.file : ''), 'ok');
     } else if (p.state === 'done') {
-      // Главный процесс уже знает, копировалась ли ссылка и не уехала ли она
-      // на публичный хостинг. Раньше эти поля игнорировались, и окно врало.
+      // The main process already knows whether the link was copied and
+      // whether it went away to a public host. These fields used to be
+      // ignored, and the window lied.
       const head = p.privacyDowngraded
         ? $t('ui.status.downgraded', { host: hostLabel(p.host) })
         : (p.copied === false ? $t('ui.status.clipboardBusy') : hostLabel(p.host));
@@ -952,7 +967,7 @@
   });
 
   // -------------------------------------------------------------------------
-  // Старт
+  // Start
   // -------------------------------------------------------------------------
 
   async function initHosts() {
@@ -968,14 +983,14 @@
       const broken = await bridge.brokenSettings();
       if (broken) brokenReason = broken;
     } catch (e) {
-      /* канал мог не ответить, покажем это отдельно */
+      /* the channel might not have answered, we show that separately */
     }
 
     try {
       applySettings(await bridge.getSettings());
     } catch (e) {
-      // Раньше исключение уходило в консоль, и форма выглядела готовой с
-      // пустыми полями. Теперь это видно.
+      // The exception used to go to the console, and the form looked ready
+      // with empty fields. Now it is visible.
       brokenReason = $t('ui.brokenReason', { error: e && e.message ? e.message : e });
       fail($t('ui.readFailed'));
       return;
@@ -997,7 +1012,7 @@
   })();
 </script>
 
-<!-- Файл, брошенный мимо зоны загрузки, иначе открылся бы в самом окне. -->
+<!-- A file dropped outside the drop zone would otherwise open in the window itself. -->
 <svelte:window on:keydown={onWindowKeydown} on:dragover|preventDefault on:drop|preventDefault />
 
 <div class="flex h-screen min-h-0 flex-col overflow-hidden bg-bg">

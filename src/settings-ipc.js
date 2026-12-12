@@ -1,35 +1,40 @@
 'use strict';
 /**
- * Сохранение настроек из окна: запись, язык, тема, хоткеи, автозапуск.
+ * Saving the settings from the window: the file, the language, the theme,
+ * the hotkeys, autostart.
  *
- * Вынесено из main.js вместе со всеми побочными эффектами сохранения, потому
- * что порядок важен: сначала файл, потом хоткеи, и только то, что занять не
- * вышло, откатывается на диске. Всё, что трогает Electron, приходит
- * аргументами, поэтому функцию можно гонять в тесте без окна.
+ * Taken out of main.js together with all the side effects of saving, because
+ * the order matters: first the file, then the hotkeys, and only what failed
+ * to be claimed is rolled back on the disk. Everything that touches Electron
+ * comes in as arguments, so the function can be run in a test without a
+ * window.
  */
 function saveSettings(patch, { store, getLang, setLang, applyTheme, applyHotkeys, applyLogin }) {
-  // Две комбинации на одну клавишу не займутся обе. Отказ второй выглядел бы
-  // как «занято другим приложением», хотя занято собой: отсекаем на входе.
-  // Три комбинации на одну клавишу не займутся. Проверка живёт в store,
-  // потому что настройки пишутся ещё и из командной строки, и правило
-  // должно быть одно.
+  // Two combinations on one key will not both be claimed. The refusal of
+  // the second would look like "taken by another app", though it is taken
+  // by itself: we cut it off at the entrance.
+  // Three combinations on one key will not be claimed. The check lives in
+  // store, because the settings are written from the command line too, and
+  // the rule must be one.
   const keys = ['hotkey', 'imageHotkey', 'recordHotkey', 'pauseHotkey'];
   const before = store.getSettings();
   let next = store.setSettings(patch || {});
-  // Язык поменяли: главный процесс переводит вслух, трей и меню должны
-  // заговорить на нём же сразу, а не после перезапуска.
+  // The language changed: the main process speaks out loud, and the tray and
+  // the menu must start speaking it right away, not after a restart.
   if (next.lang !== getLang()) setLang(next.lang);
   if (patch && patch.theme !== undefined) applyTheme();
-  // Файл снова читается и пишется, значит поломки больше нет: баннер в
-  // окне и строка об ошибке в трее не должны жить вечно после первого же
-  // сохранения. Функция была объявлена и нигде не вызывалась.
+  // The file is read and written again, so the breakdown is gone: the banner
+  // in the window and the error line in the tray must not live forever after
+  // the first save. The function was declared and never called.
   store.clearBroken();
-  // Если комбинацию держат другие, на диске лежит новая, а работает старая.
-  // Окну обязательно нужно знать, что сохранённое значение не применено.
+  // If other apps hold the combination, the new one lies on the disk and
+  // the old one works. The window must know that the saved value did not
+  // take effect.
   let applied = applyHotkeys();
-  // applyHotkeys снимает ВСЕ комбинации перед занятием, поэтому отказ новой
-  // оставлял без хоткея и прежнюю рабочую. Откатываем на диске только то, что
-  // занять не вышло, и занимаем прежнюю заново.
+  // applyHotkeys clears ALL the combinations before claiming, so a refusal
+  // of the new one left us with no hotkey and the old working one. We roll
+  // back on the disk only what failed to be claimed, and claim the old one
+  // again.
   const back = {};
   for (const k of keys) {
     if (!applied[k] && patch && patch[k] !== undefined && patch[k] !== before[k]) back[k] = before[k];
@@ -39,9 +44,10 @@ function saveSettings(patch, { store, getLang, setLang, applyTheme, applyHotkeys
     const again = applyHotkeys();
     applied = {};
     for (const k of keys) {
-      // Откат означает, что новую комбинацию занять не вышло. Человеку
-      // надо сказать об этом, а не «всё хорошо»: в поле стоит прежняя
-      // комбинация, и без сообщения он подумает, что задал новую.
+      // A rollback means the new combination could not be claimed. The
+      // person must be told about it, not "all is well": the field holds
+      // the old combination, and without a message he will think he set
+      // the new one.
       applied[k] = back[k] === undefined ? !!again[k] : false;
     }
   }

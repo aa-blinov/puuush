@@ -1,12 +1,13 @@
 'use strict';
 /**
- * Разбор строки горячей клавиши в синтаксисе Electron. Чистые функции без
- * Electron: проверяются обычным тестом.
+ * Parsing of a hotkey string in the Electron syntax. Pure functions without
+ * Electron: they are checked with an ordinary test.
  */
 
-// Модификаторы в синтаксисе Electron. Проверка идёт по разбору строки, а не
-// регуляркой по началу: иначе «CommandOrControl+Shift+S» отсекается как
-// беспризнаковый, хотя модификатор там есть.
+// The modifiers in the Electron syntax. The check goes by the parsing of the
+// string, not by a regexp on the beginning: otherwise
+// "CommandOrControl+Shift+S" is cut off as modifier-less, though there is a
+// modifier in it.
 const HOTKEY_MODIFIERS = new Set([
   'command', 'cmd', 'control', 'ctrl', 'commandorcontrol', 'cmdorctrl',
   'alt', 'option', 'altgr', 'shift', 'super', 'meta',
@@ -15,12 +16,12 @@ const HOTKEY_MODIFIERS = new Set([
 function hasModifier(combo) {
   const parts = String(combo || '').split('+').map((p) => p.trim().toLowerCase());
   if (parts.length < 2) return false;
-  // Всё, кроме последнего элемента, обязано быть модификатором.
+  // Everything except the last element must be a modifier.
   const last = parts[parts.length - 1];
   if (!last) return false;
   const mods = parts.slice(0, -1);
-  // Shift один не годится: Shift+A перехватил бы набор заглавной A во всех
-  // приложениях сразу.
+  // Shift alone is no good: Shift+A would intercept the typing of a capital
+  // A in every app at once.
   return mods.every((p) => HOTKEY_MODIFIERS.has(p)) && mods.some((p) => p !== 'shift');
 }
 

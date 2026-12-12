@@ -1,8 +1,8 @@
 <script>
   /**
-   * Миниатюра видео в сетке галереи: плеер кита монтируется только когда
-   * карточка рядом с видимой областью. Полный VideoPlayer на каждую карточку
-   * сразу — десятки поддеревьев контролов ради кадров, которых ещё не видно.
+   * The video thumbnail in the gallery grid: the kit's player is mounted
+   * only when the card is near the visible area. A full VideoPlayer on every
+   * card at once is dozens of control subtrees for frames nobody sees yet.
    */
   import { onDestroy, onMount } from 'svelte';
   import { VideoPlayer } from '@monos/ui';

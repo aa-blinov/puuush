@@ -49,10 +49,11 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: '1'
         run: xvfb-run -a npm run test:electron
 
-  # Запись экрана, трей и защита окон от захвата ведут себя по-разному на
-  # разных ОС, а Ubuntu под xvfb этого не видит. Здесь гоняем сборку окон,
-  # svelte-check и юнит-тесты на родных системах; окна Electron остаются на
-  # Linux, где есть виртуальный дисплей.
+  # The screen recording, the tray and the protection of the windows from the
+  # capture behave differently on different OSes, and Ubuntu under xvfb does
+  # not show that. Here we run the window build, svelte-check and the unit
+  # tests on the native systems; the Electron windows stay on Linux, where
+  # there is a virtual display.
   native:
     name: Check on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

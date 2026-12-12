@@ -1,5 +1,5 @@
 ---
-target: окно настроек
+target: the settings window
 total_score: 19
 max_score: 32
 na_heuristics: 7,10
@@ -12,29 +12,30 @@ target_path: /home/ubuntu/pet/puuush/src/settings.html
 timestamp: 2026-10-18T11-22-53Z
 slug: src-settings-html
 ---
-# Критика интерфейса: окно настроек puuush, итерация 4
+# Interface critique: the puuush settings window, iteration 4
 
-Method: dual-agent (A: verifier · B: verifier), шкала Нильсена, максимум 32.
+Method: dual-agent (A: verifier · B: verifier), Nielsen's scale, maximum 32.
 
-Итог 19/32, не сдвинулся. Сверка правок: 13 подтверждено, 2 частично,
-1 не сделано — баннер поломки не снимался, потому что clearBroken был
-объявлен и не вызван.
+Total 19/32, it did not move. Check of the fixes: 13 confirmed, 2 partly,
+1 not done — the breakage banner was not taken down, because clearBroken was
+declared and never called.
 
-Найдено и закрыто в итерации 4:
-- nextTarget обещал приватность на чистой установке, где сервер не настроен
-  и файл уходит на публичный хостинг. Индикатор теперь читает поля, а не
-  значение селекта, и обновляется на лету при вводе;
-- clearBroken вызывается при успешном сохранении: баннер и ошибка в трее
-  больше не живут вечно;
-- если комбинацию держат другие, сохранение сообщает об этом и поле не
-  показывает неприменённое значение как рабочее;
-- проверка сервера применяет те же правила, что и настоящая загрузка:
-  схема адреса и нелатинный ключ отвергаются до сети;
-- отказ сохранения перед проверкой отменяет проверку, а не ставит зелёное
-  рядом с красным;
-- ручные пути защищены флагом от параллельных загрузок;
-- validateOwn вынесена в upload.js и переиспользуется загрузкой и кнопкой.
+Found and closed in iteration 4:
+- nextTarget promised privacy on a clean install, where the server is not
+  configured and the file goes to a public host. The indicator now reads the
+  fields, not the value of the select, and updates on the fly while typing;
+- clearBroken is called on a successful save: the banner and the error in the
+  tray no longer live forever;
+- if others hold the combination, the save says so and the field does not
+  show an unapplied value as a working one;
+- the server check applies the same rules as the real upload: the scheme of
+  the address and a non-latin key are rejected before the network;
+- a refused save before the check cancels the check, instead of putting a
+  green next to a red;
+- the manual paths are protected by a flag against parallel uploads;
+- validateOwn was moved into upload.js and is reused by the upload and by the
+  button.
 
-Тренд 19/32 три прогона подряд при падающем числе П0: 3 -> 2 -> 1.
-Оценка не двигается, потому что каждый раз вскрывается новый слой того же
-класса дефектов в пути доставки, а не новые поверхности.
+The trend 19/32 three runs in a row with a falling number of P0: 3 -> 2 -> 1.
+The score does not move, because every time a new layer of the same class of
+defects is uncovered in the delivery path, and not new surfaces.

@@ -1,9 +1,9 @@
 /**
- * Окно выбора области.
+ * The region picker window.
  *
- * Затемнение делается «дыркой» через box-shadow у рамки, а не отдельным
- * оверлеем: так выделенная область остаётся без тумана и без лишнего слоя
- * перерисовки.
+ * The dimming is made as a "hole" through the box-shadow of the frame and
+ * not by a separate overlay: that way the picked area stays without fog
+ * and without an extra layer of repainting.
  */
 import './overlay.css';
 import App from './App.svelte';

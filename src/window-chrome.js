@@ -1,8 +1,9 @@
 'use strict';
 /**
- * Оформление окон: страницы из сборки, фон до первой отрисовки, полоса
- * заголовка в цвет темы. Вынесено из main.js: к трею и хоткеям это не
- * относится, а окна настроек, галереи и редактора берут отсюда одно и то же.
+ * The look of the windows: the pages from the build, the background before
+ * the first paint, the titlebar strip in the colour of the theme. Taken out
+ * of main.js: it has nothing to do with the tray and the hotkeys, and the
+ * settings, gallery and editor windows take the same thing from here.
  */
 const path = require('node:path');
 const fs = require('node:fs');
@@ -24,21 +25,23 @@ function builtRendererPage(name) {
   return null;
 }
 
-// Фон окна до первой отрисовки: без него окно мигнуло бы чужим цветом перед
-// темой. Значения — --ui-bg грувбокс-темы кита в тёмном и светлом режимах:
-// окно ни на кадр не показывает цвет, которого нет в палитре. Показываем окно
-// только когда содержимое готово.
+// The window background before the first paint: without it the window would
+// flash a foreign colour before the theme. The values are the --ui-bg of the
+// gruvbox theme in dark and light mode: the window shows no colour that is
+// not in the palette even for a frame. We show the window only when the
+// content is ready.
 function windowBackground() {
   return nativeTheme.shouldUseDarkColors ? '#282828' : '#fbf1c7';
 }
 
 /**
- * Полоса заголовка окон настроек и галереи.
+ * The titlebar strip of the settings and gallery windows.
  *
- * Кнопки сворачивания и закрытия рисует Windows, а фон полосы задаём мы:
- * нативная рамка красит полосу системным акцентом, и на тёмной теме она
- * выглядит чужой светлой плашкой поверх окна. Цвета — те же --ui-bg и
- * --ui-ink темы, что у содержимого, поэтому полоса не видна как отдельная.
+ * Windows draws the minimize and close buttons, and we set the background of
+ * the strip ourselves: the native frame paints the strip with the system
+ * accent, and on a dark theme it looks like a foreign light patch over the
+ * window. The colours are the same --ui-bg and --ui-ink of the theme as the
+ * content has, so the strip is not visible as a separate thing.
  */
 function titleBarOverlay() {
   const dark = nativeTheme.shouldUseDarkColors;
@@ -51,7 +54,7 @@ function titleBarOverlay() {
 
 let overlayRefreshBound = false;
 
-/** Системная тема сменилась на ходу: полоса заголовка идёт за содержимым. */
+/** The system theme changed on the fly: the titlebar strip follows the content. */
 function bindTitleBarOverlayRefresh(getWindows) {
   if (overlayRefreshBound) return;
   overlayRefreshBound = true;
@@ -63,7 +66,7 @@ function bindTitleBarOverlayRefresh(getWindows) {
   });
 }
 
-/** Выбор темы из настроек: system следует за ОС, иначе фиксируем сторону. */
+/** The theme choice from the settings: system follows the OS, otherwise we pin the side. */
 function applyTheme(theme) {
   nativeTheme.themeSource = theme || 'system';
 }

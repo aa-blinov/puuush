@@ -1,15 +1,16 @@
 'use strict';
 /**
- * Проверка живого окна настроек.
+ * A check of the live settings window.
  *
- * Окно открывается настоящее, с настоящим preload и настоящим store: файл
- * настроек пишется в временный каталог, и проверка смотрит, что после
- * действия человека в файле лежит именно то, что он выбрал.
+ * The window that opens is a real one, with a real preload and a real store:
+ * the settings file is written into a temporary directory, and the check looks
+ * that after the action of the person the file holds exactly what he chose.
  *
- * Раньше логика окна жила в settings.js и проверялась только чтением кода.
- * После переезда интерфейса на Svelte поведение стало состоянием компонента,
- * и его нужно проверять по-настоящему: значение в поле, значение на диске и
- * надпись на экране — три разные вещи, и они обязаны совпадать.
+ * Before the logic of the window lived in settings.js and was checked only by
+ * reading the code. After the move of the interface to Svelte the behaviour
+ * became the state of a component, and it has to be checked for real: the
+ * value in the field, the value on the disk and the caption on the screen are
+ * three different things, and they must agree.
  *
  *     npm run test:electron
  */
@@ -24,40 +25,44 @@ const VERSION = require('../../package.json').version;
 const results = [];
 const step = (ok, name, note) => {
   results.push({ ok, name, note: note || '' });
-  console.log(`  ${ok ? 'ОК  ' : 'ПРОВАЛ'} ${name}${note ? ': ' + note : ''}`);
+  console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name}${note ? ': ' + note : ''}`);
 };
 
 app.on('window-all-closed', () => {});
 /**
- * Проверка, которая висит, хуже проверки, которая падает: падение видно
- * сразу, а ожидание не видно никогда. Поэтому необработанная ошибка и
- * истечение времени ведут к ненулевому коду выхода.
+ * A check that hangs is worse than a check that fails: the failure is visible
+ * at once, and the waiting is never visible. Therefore an unhandled error and
+ * the expiry of the time lead to a non-zero exit code.
  */
 process.on('unhandledRejection', (e) => {
-  console.error('  ПРОВАЛ необработанная ошибка: ' + (e && e.message ? e.message : e));
+  console.error('  FAIL unhandled error: ' + (e && e.message ? e.message : e));
   process.exit(1);
 });
 setTimeout(() => {
-  console.error('  ПРОВАЛ: проверка не уложилась в две минуты');
+  console.error('  FAIL: the check did not fit into two minutes');
   process.exit(1);
 }, 120000).unref?.();
 
 
 app.whenReady().then(async () => {
-  // Свой каталог данных: проверка не должна трогать настройки человека.
+  // A directory of the data of its own: the check must not touch the settings
+  // of the person.
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-settings-'));
   app.setPath('userData', ud);
-  // Язык по умолчанию теперь по системной локали; тесту нужен детерминированный
-  // английский старт, поэтому сеем его явно до первого чтения настроек.
+  // The default language is now the system locale; the test needs a
+  // deterministic English start, so we seed it explicitly before the first read
+  // of the settings.
   fs.writeFileSync(path.join(ud, 'settings.json'), JSON.stringify({ lang: 'en' }));
 
   const store = require(path.join(SRC, 'store.js'));
   const { HOSTS } = require(path.join(SRC, 'upload.js'));
 
-  // Те же каналы, что и в главном процессе: тест проверяет окно, а не IPC.
+  // The same channels as in the main process: the test checks the window, not
+  // the IPC.
   ipcMain.handle('puuush:get-settings', () => store.getSettings());
   ipcMain.handle('puuush:broken-settings', () => store.brokenReason());
-  // Занятая комбинация: главный процесс откатывает поле и сообщает, что не применено.
+  // A taken combination: the main process rolls the field back and says that
+  // it was not applied.
   ipcMain.handle('puuush:save-settings', (_e, patch) => {
     if (patch && patch.hotkey === 'Control+Alt+Q') {
       return { ...store.getSettings(), hotkeyApplied: false, imageHotkeyApplied: true };
@@ -71,10 +76,11 @@ app.whenReady().then(async () => {
     { id: '1', name: 'Built-in', width: 1920, height: 1080, scaleFactor: 1, primary: true, index: 1 },
     { id: '2', name: 'External', width: 2560, height: 1440, scaleFactor: 1, primary: false, index: 2 },
   ]);
-  // Порядок из проверки скорости должен попасть в подпись «авто», а не
-  // остаться только в невидимой настройке.
+  // The order from the speed check must get into the "auto" caption, and not
+  // stay only in an invisible setting.
   store.setSettings({ hostOrder: ['uguu', 'x0'] });
-  // Синхронный ответ на язык: окно спрашивает его до первой отрисовки.
+  // A synchronous answer about the language: the window asks for it before the
+  // first paint.
   ipcMain.on('puuush:lang', (e) => { e.returnValue = store.getSettings().lang; });
 
   const win = new BrowserWindow({
@@ -84,7 +90,8 @@ app.whenReady().then(async () => {
     title: 'puuush',
     icon: path.join(SRC, '..', 'assets', 'icon.ico'),
     autoHideMenuBar: true,
-    // Как в main.js: кнопки окна рисует Windows, фон полосы — цвет темы.
+    // As in main.js: Windows draws the window buttons, the color of the band
+    // is the color of the theme.
     titleBarStyle: 'hidden',
     titleBarOverlay: nativeTheme.shouldUseDarkColors
       ? { color: '#282828', symbolColor: '#ebdbb2', height: 40 }
@@ -103,7 +110,7 @@ app.whenReady().then(async () => {
     if ((modern ? ev.level : args[1]) >= 2) {
       const message = String(modern ? ev.message : args[2]);
       errors.push(message);
-      console.log('  консоль окна: ' + message);
+      console.log('  the console of the window: ' + message);
     }
   });
   win.webContents.on('preload-error', (_e, p, e) => errors.push('preload ' + e.message));
@@ -111,7 +118,7 @@ app.whenReady().then(async () => {
   await win.loadFile(path.join(SRC, 'renderer', 'settings.html'));
   await new Promise((r) => setTimeout(r, 1200));
 
-  /** Выполняет код в окне и возвращает результат. */
+  /** Runs the code in the window and returns the result. */
   const run = (code) => win.webContents.executeJavaScript(code, true);
 
   const pageChrome = await run(`(function () {
@@ -139,18 +146,18 @@ app.whenReady().then(async () => {
         (document.body.innerText.includes('·') ? 1 : 0)
     };
   })()`);
-  step(pageChrome.title === 'Settings', 'заголовок страницы переведён', pageChrome.title);
+  step(pageChrome.title === 'Settings', 'the title of the page is translated', pageChrome.title);
   step(pageChrome.documentTitle === 'puuush — settings',
-    'системный заголовок окна содержит название раздела', pageChrome.documentTitle);
-  step(pageChrome.version === `v${VERSION}`, 'номер версии виден в настройках', pageChrome.version);
-  step(pageChrome.galleryRight, 'версия и галерея выровнены вправо', String(pageChrome.galleryRight));
+    'the system title of the window holds the name of the section', pageChrome.documentTitle);
+  step(pageChrome.version === `v${VERSION}`, 'the version number is visible in the settings', pageChrome.version);
+  step(pageChrome.galleryRight, 'the version and the gallery are aligned to the right', String(pageChrome.galleryRight));
   step(pageChrome.gallery && !pageChrome.historySection,
-    'галерея доступна из настроек без второго блока истории', String(pageChrome.gallery));
+    'the gallery is reachable from the settings without a second history block', String(pageChrome.gallery));
   step(await run(`(function () {
     var els = document.querySelectorAll('header button, header .app-version');
     var last = els[els.length - 1];
     return !!last && last.tagName === 'BUTTON' && last.textContent.trim() === 'Open gallery';
-  })()`), 'Open gallery — самый правый элемент шапки', '');
+  })()`), 'Open gallery is the rightmost element of the header', '');
   await run(`(function () {
     var b = Array.from(document.querySelectorAll('header button'))
       .find((x) => x.textContent.trim() === 'Shortcuts');
@@ -158,19 +165,20 @@ app.whenReady().then(async () => {
   })()`);
   await new Promise((r) => setTimeout(r, 700));
   step(await run(`!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes('Shift')`),
-    'диалог горячих клавиш показывает комбинации', '');
+    'the hotkey dialog shows the combinations', '');
   await run(`(function () {
     var b = Array.from(document.querySelectorAll('[role="dialog"] button'))
       .find((x) => x.textContent.trim() === 'Close');
     if (b) b.click();
   })()`);
   await new Promise((r) => setTimeout(r, 400));
-  step(pageChrome.actionsRight, 'кнопки действий стоят справа', String(pageChrome.actionsRight));
-  // Круглые точки в окне только функциональные: статус-бейдж внизу и
-  // warning-Notice у хостинга (свежий профиль без своего сервера).
-  step(pageChrome.dots === 2, 'точки только у статуса и предупреждения', String(pageChrome.dots));
+  step(pageChrome.actionsRight, 'the action buttons stand on the right', String(pageChrome.actionsRight));
+  // The round dots in the window are only functional: the status badge at the
+  // bottom and the warning Notice of the host (a fresh profile without the own
+  // server).
+  step(pageChrome.dots === 2, 'the dots are only at the status and the warning', String(pageChrome.dots));
 
-  // --- нативная рамка окна и ритм разделов ----------------------------
+  // --- the native frame of the window and the rhythm of the sections --------
   const chrome = await run(`(function () {
     var sections = Array.from(document.querySelectorAll('main > section'));
     var second = sections[1] || null;
@@ -184,24 +192,26 @@ app.whenReady().then(async () => {
       contentGap: content ? parseFloat(getComputedStyle(content).marginTop) : -1
     };
   })()`);
-  // Оверлей заголовка рисуется поверх контента (в отличие от нативной рамки,
-  // где контент уже окна), а тянет окно полоса .window-drag сверху страницы.
+  // The overlay of the title is drawn over the content (unlike the native
+  // frame, where the content is already inside the window), and the .window-drag
+  // band at the top of the page drags the window.
   step(win.getContentBounds().height === win.getBounds().height,
-    'оверлей заголовка поверх контента', `${win.getBounds().height}/${win.getContentBounds().height}`);
+    'the overlay of the title is over the content', `${win.getBounds().height}/${win.getContentBounds().height}`);
   step(await run(`(function () {
     var el = document.querySelector('.window-drag');
     return !!el && getComputedStyle(el).webkitAppRegion === 'drag';
-  })()`), 'верхняя полоса тянет окно');
+  })()`), 'the top band drags the window');
   step(win.getTitle() === 'puuush — settings' && win.isMenuBarVisible() === false,
-    'переведённый заголовок окна и отсутствие строки меню', win.getTitle());
-  // Разделы — карточки (1.8.2): поверхность отделяет блок, линии-разделителя
-  // между ними нет; ритм — отступ секции 32 и заголовка от полей 16 по шкале кита.
-  step(chrome.separators === 0, 'разделы-карточки без линий-разделителей', chrome.separators + '/' + chrome.sections);
+    'the translated title of the window and the absence of the menu bar', win.getTitle());
+  // The sections are cards (1.8.2): the surface separates the block, there is
+  // no separator line between them; the rhythm is the indent of the section 32
+  // and of the title 16 from the fields on the Chinese scale.
+  step(chrome.separators === 0, 'the card sections without separator lines', chrome.separators + '/' + chrome.sections);
   step(chrome.sectionGap === 32 && chrome.contentGap === 16,
-    'вертикальный ритм разделов по шкале кита',
+    'the vertical rhythm of the sections on the Chinese scale',
     [chrome.sectionGap, chrome.contentGap].join('/'));
 
-  // --- поле хоткея и список хостингов -------------------------------
+  // --- the hotkey field and the list of the hosts --------------------------
   const start = await run(`(function () {
     var hotkey = document.getElementById('hotkey');
     var imageHotkey = document.getElementById('imageHotkey');
@@ -231,39 +241,40 @@ app.whenReady().then(async () => {
     };
   })()`);
 
-  // На macOS комбинации показываются значками, на других системах словами.
+  // On macOS the combinations are shown as icons, on the other systems as
+  // words.
   const mac = process.platform === 'darwin';
-  step(start.hotkey === (mac ? '⌘⇧S' : 'Ctrl+Shift+S'), 'хоткей подставился', start.hotkey);
-  step(start.imageHotkey === (mac ? '⌘⇧P' : 'Ctrl+Shift+P'), 'хоткей картинки в буфер подставился', start.imageHotkey);
-  step(start.recordHotkey === (mac ? '⌘⇧M' : 'Ctrl+Shift+M'), 'хоткей записи подставился', start.recordHotkey);
-  step(start.micBox, 'галочка микрофона на месте', String(start.micBox));
-  step(start.recordButton, 'кнопка записи на месте', String(start.recordButton));
-  step(start.recordScreen === 'cursor', 'по умолчанию запись берёт экран под курсором', start.recordScreen);
-  step(start.screenOptions >= 4, 'экраны есть в выборе записи', String(start.screenOptions));
+  step(start.hotkey === (mac ? '⌘⇧S' : 'Ctrl+Shift+S'), 'the hotkey was filled in', start.hotkey);
+  step(start.imageHotkey === (mac ? '⌘⇧P' : 'Ctrl+Shift+P'), 'the hotkey of the picture into the clipboard was filled in', start.imageHotkey);
+  step(start.recordHotkey === (mac ? '⌘⇧M' : 'Ctrl+Shift+M'), 'the hotkey of the recording was filled in', start.recordHotkey);
+  step(start.micBox, 'the microphone checkbox is in place', String(start.micBox));
+  step(start.recordButton, 'the record button is in place', String(start.recordButton));
+  step(start.recordScreen === 'cursor', 'by default the recording takes the screen under the cursor', start.recordScreen);
+  step(start.screenOptions >= 4, 'the screens are in the choice of the recording', String(start.screenOptions));
   step(/External/.test(start.externalLabel || '') && /2560×1440/.test(start.externalLabel || ''),
-    'конкретный экран виден с разрешением', start.externalLabel);
-  step(start.hosts >= 6, 'вариантов хостинга', String(start.hosts));
+    'a concrete screen is visible with the resolution', start.externalLabel);
+  step(start.hosts >= 6, 'the options of the host', String(start.hosts));
   step(
     /uguu,\s*x0/.test(start.autoLabel),
-    'подпись авто начинается с измеренного порядка',
+    'the auto caption begins with the measured order',
     start.autoLabel
   );
-  step(start.speedButton, 'кнопка проверки скорости на месте', String(start.speedButton));
-  step(start.ownVisible === 'block', 'блок своего сервера виден в режиме авто', start.ownVisible);
-  step(start.s3Visible === 'block', 'блок S3 виден в режиме авто', start.s3Visible);
-  step(start.s3Option, 'S3 есть в списке хостингов', String(start.s3Option));
+  step(start.speedButton, 'the speed check button is in place', String(start.speedButton));
+  step(start.ownVisible === 'block', 'the block of the own server is visible in the auto mode', start.ownVisible);
+  step(start.s3Visible === 'block', 'the S3 block is visible in the auto mode', start.s3Visible);
+  step(start.s3Option, 'S3 is in the list of the hosts', String(start.s3Option));
 
-  // --- выбор конкретного экрана ---------------------------------------
+  // --- the choice of a concrete screen -----------------------------------
   await run(`(function () {
     var screen = document.getElementById('recordScreen');
     screen.value = '2';
     screen.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await new Promise((r) => setTimeout(r, 600));
-  step(store.getSettings().recordScreen === '2', 'конкретный экран записан на диск', store.getSettings().recordScreen);
-  step(store.getSettings().recordAllScreens === false, 'старый «все экраны» выключен для одного монитора', String(store.getSettings().recordAllScreens));
+  step(store.getSettings().recordScreen === '2', 'the concrete screen was written to the disk', store.getSettings().recordScreen);
+  step(store.getSettings().recordAllScreens === false, 'the old "all screens" is off for one monitor', String(store.getSettings().recordAllScreens));
 
-  // --- смена хостинга -----------------------------------------------
+  // --- the change of the host --------------------------------------------
   await run(`(function () {
     var host = document.getElementById('host');
     host.value = 'catbox';
@@ -280,17 +291,17 @@ app.whenReady().then(async () => {
     };
   })()`);
 
-  step(afterHost.value === 'catbox', 'хостинг переключился', afterHost.value);
-  step(afterHost.ownVisible === 'none', 'свой сервер спрятан в публичном режиме', afterHost.ownVisible);
-  step(afterHost.s3Visible === 'none', 'S3 спрятан в публичном режиме', afterHost.s3Visible);
+  step(afterHost.value === 'catbox', 'the host was switched', afterHost.value);
+  step(afterHost.ownVisible === 'none', 'the own server is hidden in the public mode', afterHost.ownVisible);
+  step(afterHost.s3Visible === 'none', 'S3 is hidden in the public mode', afterHost.s3Visible);
   step(
     afterHost.text.includes('public host'),
-    'предупреждение о публичном хостинге',
+    'the warning about the public hosting',
     ''
   );
-  step(store.getSettings().host === 'catbox', 'хостинг записан на диск', store.getSettings().host);
+  step(store.getSettings().host === 'catbox', 'the host was written to the disk', store.getSettings().host);
 
-  // --- адрес и ключ своего сервера -----------------------------------
+  // --- the address and the key of the own server --------------------------
   await run(`(function () {
     var url = document.getElementById('ownUrl');
     url.value = 'https://media.example.com';
@@ -302,13 +313,13 @@ app.whenReady().then(async () => {
   const saved = store.getSettings();
   step(
     saved.own.base_url === 'https://media.example.com',
-    'адрес своего сервера записан',
+    'the address of the own server was written',
     saved.own.base_url
   );
 
-  // В режиме «авто» с адресом, но без ключа, приложение обязано сказать,
-  // что снимок уйдёт наружу. Это ровно то место, где продукт обещает
-  // человеку приватность.
+  // In the "auto" mode with an address but without a key, the app must say
+  // that the screenshot goes outward. This is exactly the place where the
+  // product promises the person privacy.
   const warn = await run(`(function () {
     var host = document.getElementById('host');
     host.value = 'auto';
@@ -320,12 +331,12 @@ app.whenReady().then(async () => {
   const afterAuto = await run(`document.body.innerText`);
   step(
     afterAuto.includes('public host'),
-    'без ключа приложение предупреждает про внешний хостинг',
+    'without a key the app warns about the external hosting',
     ''
   );
 
-  // Подсказка под ключом зависит от режима: в «только свой сервер» внешний
-  // хостинг не обещается, потому что туда ничего не уходит.
+  // The hint under the key depends on the mode: in "only the own server" the
+  // external hosting is not promised, because nothing goes there.
   await run(`(function () {
     var host = document.getElementById('host');
     host.value = 'own';
@@ -334,7 +345,7 @@ app.whenReady().then(async () => {
   await new Promise((r) => setTimeout(r, 600));
   const ownText = await run(`document.body.textContent`);
   step(ownText.includes('the upload fails') && !ownText.includes('goes to a public host'),
-    'в режиме own подсказка ключа не обещает внешний хостинг', '');
+    'in the own mode the hint of the key does not promise an external hosting', '');
   await run(`(function () {
     var host = document.getElementById('host');
     host.value = 'auto';
@@ -342,7 +353,7 @@ app.whenReady().then(async () => {
   })()`);
   await new Promise((r) => setTimeout(r, 600));
 
-  // --- S3: поля пишутся по одному, режим «только S3» держит свою коробку --
+  // --- S3: the fields are written one by one, the "only S3" mode keeps its own box --
   await run(`(function () {
     var host = document.getElementById('host');
     host.value = 's3';
@@ -357,12 +368,13 @@ app.whenReady().then(async () => {
     };
   })()`);
   step(s3Mode.ownVisible === 'none' && s3Mode.s3Visible === 'block',
-    'в режиме S3 своя коробка открыта, а свой сервер спрятан',
+    'in the S3 mode its own box is open, and the own server is hidden',
     s3Mode.ownVisible + '/' + s3Mode.s3Visible);
   step(s3Mode.text.includes('anonymous readers'),
-    'подсказка S3 объясняет про публичный бакет', '');
+    'the S3 hint explains about the public bucket', '');
 
-  // Поля заполняются так же, как адрес своего сервера: по одному, на change.
+  // The fields are filled in just like the address of the own server: one by
+  // one, on change.
   await run(`(function () {
     var fields = {
       s3Endpoint: 'https://s3.example.com',
@@ -387,12 +399,12 @@ app.whenReady().then(async () => {
       s3Saved.s3.access_key === 'key-id' &&
       s3Saved.s3.secret_key === 'secret' &&
       s3Saved.s3.public_base === 'https://cdn.example.com/puuush',
-    'поля S3 записаны на диск целиком',
+    'the S3 fields were written to the disk whole',
     JSON.stringify(s3Saved.s3)
   );
   step(
     (await run(`document.body.innerText`)).includes('the upload will not happen'),
-    'в режиме S3 подсказка обещает приватность, а не внешний хостинг', ''
+    'in the S3 mode the hint promises privacy, and not an external hosting', ''
   );
   await run(`(function () {
     var host = document.getElementById('host');
@@ -401,11 +413,12 @@ app.whenReady().then(async () => {
   })()`);
   await new Promise((r) => setTimeout(r, 600));
 
-  // --- запись хоткея: клавиша по физическому коду, занятая комбинация -----
-  // Окно скрыто и без фокуса: настоящий focus() событие не пошлёт.
+  // --- the recording of a hotkey: the key by the physical code, a taken combination -----
+  // The window is hidden and without focus: a real focus() event will not be
+  // sent.
   await run(`document.getElementById('hotkey').dispatchEvent(new FocusEvent('focus'))`);
   await new Promise((r) => setTimeout(r, 200));
-  // Русская раскладка: key даёт «й», code остаётся KeyQ.
+  // A Russian layout: the key gives "й", the code stays KeyQ.
   await run(`window.dispatchEvent(new KeyboardEvent('keydown',
     { key: 'й', code: 'KeyQ', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }))`);
   await new Promise((r) => setTimeout(r, 600));
@@ -413,12 +426,12 @@ app.whenReady().then(async () => {
     value: document.getElementById('hotkey').value,
     text: document.body.textContent })`);
   step(afterTaken.value === (mac ? '⌘⇧S' : 'Ctrl+Shift+S'),
-    'занятая комбинация: в поле прежняя', afterTaken.value);
+    'a taken combination: the field keeps the previous one', afterTaken.value);
   step(afterTaken.text.includes('another application is holding it'),
-    'занятая комбинация: сообщение «занята»', '');
+    'a taken combination: the message "taken"', '');
   await run(`document.getElementById('hotkey').dispatchEvent(new FocusEvent('blur'))`);
 
-  // --- перетаскивание файла ------------------------------------------
+  // --- the dragging of a file --------------------------------------------
   const drops = await run(`(function () {
     var over = new Event('dragover', { bubbles: true, cancelable: true });
     var drop = new Event('drop', { bubbles: true, cancelable: true });
@@ -426,10 +439,11 @@ app.whenReady().then(async () => {
     document.body.dispatchEvent(drop);
     return { over: over.defaultPrevented, drop: drop.defaultPrevented };
   })()`);
-  step(drops.over && drops.drop, 'drop мимо зоны отменён: окно не уйдёт на файл', JSON.stringify(drops));
+  step(drops.over && drops.drop, 'a drop outside the zone is cancelled: the window will not go to a file', JSON.stringify(drops));
 
-  // Зона загрузки получает drop: у синтетического File нет пути, и окно
-  // отвечает именно этим, а значит обработчик зоны дошёл до onFilesPicked.
+  // The upload zone gets a drop: a synthetic File has no path, and the window
+  // answers exactly with that, which means the handler of the zone reached
+  // onFilesPicked.
   await run(`(function () {
     var zone = document.querySelector('[role="button"][tabindex]');
     var dt = new DataTransfer();
@@ -438,11 +452,11 @@ app.whenReady().then(async () => {
   })()`);
   await new Promise((r) => setTimeout(r, 600));
   step((await run(`document.body.textContent`)).includes('could not work out the path'),
-    'зона загрузки получает drop', '');
+    'the upload zone got a drop', '');
 
-  // --- автозапуск: чекбокс только там, где Electron его умеет ----------
+  // --- the autostart: the checkbox only where Electron can do it ------------
   const hasLogin = await run(`!!document.getElementById('launchAtLogin')`);
-  step(hasLogin === (process.platform !== 'linux'), 'чекбокс автозапуска по платформе', String(hasLogin));
+  step(hasLogin === (process.platform !== 'linux'), 'the autostart checkbox by the platform', String(hasLogin));
   if (hasLogin) {
     await run(`(function () {
       var box = document.getElementById('launchAtLogin');
@@ -450,18 +464,18 @@ app.whenReady().then(async () => {
       box.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
     await new Promise((r) => setTimeout(r, 600));
-    step(store.getSettings().launchAtLogin === true, 'автозапуск записан на диск', '');
+    step(store.getSettings().launchAtLogin === true, 'the autostart was written to the disk', '');
   }
 
-  // --- язык -----------------------------------------------------------
-  // По умолчанию английский: окно открывается на нём, даже если в системе
-  // русская локаль. Русский включается человеком.
-  // textContent, а не innerText: innerText отдаёт текст так, как он нарисован,
-  // то есть с капителью, а заголовки разделов набраны капсом.
+  // --- the language ------------------------------------------------------
+  // English by default: the window opens in it, even if the system has a
+  // Russian locale. Russian is turned on by the person.
+  // textContent, and not innerText: innerText gives the text as it is drawn,
+  // that is in small capitals, and the titles of the sections are in capitals.
   const defaultLang = await run(`document.body.textContent`);
   step(
     defaultLang.includes('Settings.') && !defaultLang.includes('Настройки.'),
-    'по умолчанию английский',
+    'English by default',
     ''
   );
 
@@ -469,7 +483,7 @@ app.whenReady().then(async () => {
     `Array.from(document.querySelectorAll('[role="group"][aria-label] button')).map((b) => b.textContent.trim())`
   );
   step(buttons[0] === 'English' && buttons[1] === 'Русский',
-    'переключатель языка на месте (дальше сегменты темы)', JSON.stringify(buttons));
+    'the language switch is in place (then the segments of the theme)', JSON.stringify(buttons));
 
   await run(`(function () {
     var b = Array.from(document.querySelectorAll('[role="group"][aria-label] button'))
@@ -481,16 +495,16 @@ app.whenReady().then(async () => {
   const afterLang = await run(`document.body.textContent`);
   step(
     afterLang.includes('Настройки.') && afterLang.includes('Горячая клавиша'),
-    'русский включается на лету',
+    'Russian is turned on on the fly',
     ''
   );
   step(await run(`document.querySelector('header h1').textContent.trim()`) === 'Настройки',
-    'заголовок настроек переводится без ключа словаря', 'Настройки');
+    'the title of the settings is translated without a dictionary key', 'Настройки');
   step(await run(`document.title`) === 'puuush — настройки',
-    'заголовок системной рамки переводится вместе с окном', await run(`document.title`));
-  step(store.getSettings().lang === 'ru', 'язык записан на диск', store.getSettings().lang);
+    'the title of the system frame is translated together with the window', await run(`document.title`));
+  step(store.getSettings().lang === 'ru', 'the language was written to the disk', store.getSettings().lang);
 
-  // Обратно на английский: окно не должно остаться в прошлом языке.
+  // Back to English: the window must not stay in the old language.
   await run(`(function () {
     var b = Array.from(document.querySelectorAll('[role="group"][aria-label] button'))
       .find((x) => x.textContent.trim() === 'English');
@@ -499,9 +513,9 @@ app.whenReady().then(async () => {
   await new Promise((r) => setTimeout(r, 700));
   const back = await run(`document.body.textContent`);
   step(back.includes('Settings.') && store.getSettings().lang === 'en',
-    'обратно на английский', store.getSettings().lang);
+    'back to English', store.getSettings().lang);
 
-  // --- галочки -------------------------------------------------------
+  // --- the checkboxes ----------------------------------------------------
   await run(`(function () {
     var box = document.getElementById('keepLocalCopy');
     box.checked = false;
@@ -510,9 +524,9 @@ app.whenReady().then(async () => {
   await new Promise((r) => setTimeout(r, 600));
 
   const afterBox = store.getSettings();
-  step(afterBox.keepLocalCopy === false, 'галочка «хранить снимки» записана', String(afterBox.keepLocalCopy));
+  step(afterBox.keepLocalCopy === false, 'the checkbox "keep the screenshots" was written', String(afterBox.keepLocalCopy));
 
-  // --- поле папки ----------------------------------------------------
+  // --- the field of the folder -------------------------------------------
   await run(`(function () {
     var dir = document.getElementById('saveDir');
     dir.value = '/tmp/puuush-shots';
@@ -520,11 +534,12 @@ app.whenReady().then(async () => {
   })()`);
   await new Promise((r) => setTimeout(r, 600));
 
-  step(store.getSettings().saveDir === '/tmp/puuush-shots', 'папка для скринов записана', store.getSettings().saveDir);
+  step(store.getSettings().saveDir === '/tmp/puuush-shots', 'the folder for the screenshots was written', store.getSettings().saveDir);
 
-  // Папка внутри обычного файла не годится: настройки на неё не встают, и поле
-  // возвращается к той, что на диске. Путь строим от временного файла, а не от
-  // /etc/passwd: в Windows такой путь становится C:\etc\passwd и создаётся.
+  // A folder inside an ordinary file is no good: the settings do not stand on
+  // it, and the field returns to the one on the disk. We build the path from a
+  // temporary file, and not from /etc/passwd: on Windows such a path becomes
+  // C:\etc\passwd and is created.
   const notADir = path.join(ud, 'not-a-dir');
   fs.writeFileSync(notADir, 'x');
   await run(`(function () {
@@ -534,9 +549,10 @@ app.whenReady().then(async () => {
   })()`);
   await new Promise((r) => setTimeout(r, 600));
 
-  step(store.getSettings().saveDir === '/tmp/puuush-shots', 'плохая папка не записана', store.getSettings().saveDir);
+  step(store.getSettings().saveDir === '/tmp/puuush-shots', 'the bad folder was not written', store.getSettings().saveDir);
 
-  // Вложенную папку окно создаёт само, и снимки уходят именно туда.
+  // The window creates the nested folder itself, and the screenshots go exactly
+  // there.
   const nested = path.join(ud, 'shots', 'deep', 'er');
   await run(`(function () {
     var dir = document.getElementById('saveDir');
@@ -546,22 +562,22 @@ app.whenReady().then(async () => {
   await new Promise((r) => setTimeout(r, 600));
 
   const dirNow = store.shotsDir();
-  step(dirNow === path.resolve(nested) && fs.existsSync(dirNow), 'вложенная папка создана для снимков', dirNow);
+  step(dirNow === path.resolve(nested) && fs.existsSync(dirNow), 'the nested folder was created for the screenshots', dirNow);
 
-  // --- ошибки в консоли ----------------------------------------------
-  step(errors.length === 0, 'в консоли нет ошибок', errors.join(' | '));
+  // --- the errors in the console ------------------------------------------
+  step(errors.length === 0, 'there are no errors in the console', errors.join(' | '));
 
   win.destroy();
-  // Windows держит кэш Chromium открытым до выхода из приложения, поэтому
-  // временную папку здесь могут не удалить. Это не провал проверки: папку
-  // уберёт сама система.
+  // Windows keeps the Chromium cache open until the app exits, so the
+  // temporary folder may not be removed here. This is not a failure of the
+  // check: the system will remove the folder itself.
   try {
     fs.rmSync(ud, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   } catch (e) {
-    /* временная папка, её уберёт система */
+    /* a temporary folder, the system will remove it */
   }
 
   const failed = results.filter((r) => !r.ok).length;
-  console.log(failed ? `  провалено: ${failed}` : '  все проверки пройдены');
+  console.log(failed ? `  failed: ${failed}` : '  all checks passed');
   app.exit(failed ? 1 : 0);
 });

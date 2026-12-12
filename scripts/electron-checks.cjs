@@ -1,13 +1,13 @@
 'use strict';
 /**
- * Запускает проверки Electron по одной.
+ * Runs the Electron checks one by one.
  *
- * Цепочка из `&&` в package.json останавливалась на первом упавшем, и
- * остальные проверки не показывали ничего. Здесь падают все, кто упал, а в
- * конце виден список. Отдельно обработан запуск, который завис, не успев
- * ничего проверить: на раннере CI Electron под xvfb изредка не стартует, и
- * такой запуск повторяется один раз. Проверка, которая успела сказать хоть
- * что-то и упала, не повторяется: это настоящий провал.
+ * The chain of `&&` in package.json stopped at the first one that fell, and
+ * the rest of the checks showed nothing. Here all of them that fell do fall,
+ * and at the end there is a list. A run that hung without having checked
+ * anything is handled separately: on the CI runner Electron under xvfb
+ * sometimes does not start, and such a run is repeated once. A check that
+ * managed to say anything and fell is not repeated: that is a real failure.
  */
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
@@ -37,7 +37,13 @@ function run(file) {
   const r = spawnSync(electron, [file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 170000 });
   const out = (r.stdout || '') + (r.stderr || '');
   process.stdout.write(out);
-  return { ok: r.status === 0, silent: !/\sОК\s/.test(out) && /не уложилась|ETIMEDOUT/.test(out + String(r.error || '')) };
+  // A run that hung before it checked anything is one that printed no progress
+  // marker at all and still failed. The marker is what the checks print when
+  // a step passes, and only that: the failure lines carry "FAIL", and a run
+  // that hung prints its own failure line, so matching it here would hide a
+  // hang behind a real failure.
+  const marker = /\sOK\s/;
+  return { ok: r.status === 0, silent: !marker.test(out) && /ETIMEDOUT|did not fit/.test(out + String(r.error || '')) };
 }
 
 const failed = [];
@@ -46,13 +52,13 @@ for (const rel of CHECKS) {
   console.log('\n== ' + rel);
   let res = run(file);
   if (!res.ok && res.silent) {
-    console.log('  запуск завис до первой проверки, повторяю один раз');
+    console.log('  the run hung before the first check, repeating it once');
     res = run(file);
   }
   if (!res.ok) failed.push(rel);
 }
 if (failed.length) {
-  console.error('\nУпали проверки:\n  ' + failed.join('\n  '));
+  console.error('\nThese checks fell:\n  ' + failed.join('\n  '));
   process.exit(1);
 }
-console.log('\nВсе проверки Electron прошли');
+console.log('\nAll the Electron checks passed');

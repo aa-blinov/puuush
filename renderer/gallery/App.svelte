@@ -32,17 +32,18 @@
   let preview = null;
   let previewOpen = false;
   let gridEl = null;
-  /** Рoving tabindex: в потоке таба стоит только одна карточка. */
+  /** Roving tabindex: only one card stands in the tab flow. */
   let focusIndex = 0;
   let statusTimer = null;
 
-  // Язык документа следует за языком строк: читалка иначе произносит
-  // английские слова по русским правилам, а html несёт вшитое значение.
+  // The document language follows the language of the rows: otherwise a
+  // screen reader pronounces English words by Russian rules, while the html
+  // carries a baked-in value.
   $: document.documentElement.lang = $lang;
   $: document.title = `puuush — ${$t('ui.gallery.title')}`;
 
-  // Призрак не занимает карточку: файл, исчезнувший с диска, показывается
-  // строкой ниже сетки, и живая сетка не стоит на треть пустыми ящиками.
+  // A ghost takes no card: a file that vanished from disk is shown as a row
+  // under the grid, and the live grid does not stand a third of empty boxes.
   $: present = items.filter((item) => !item.file || item.exists);
   $: missing = items.filter((item) => item.file && !item.exists);
   $: queryLower = query.trim().toLowerCase();
@@ -54,12 +55,13 @@
       .includes(queryLower);
   $: visibleItems = present.filter((item) => matchesFilter(item) && matchesQuery(item));
   $: visibleMissing = missing.filter((item) => matchesFilter(item) && matchesQuery(item));
-  // Фильтр усох — единственная точка таба не должна остаться за границей списка.
+  // The filter has shrunk — the one tab stop must not stay outside the list.
   $: if (focusIndex >= visibleItems.length) focusIndex = 0;
   $: filterOptions = buildFilterOptions($t);
 
-  // Слова плеера кита — из словаря, как всё остальное; один объект на диалог
-  // предпросмотра и на миниатюры сетки, чтобы не дублировать подписи.
+  // The kit player's words come from the dictionary, like everything else;
+  // one object for the preview dialog and for the grid thumbnails, so the
+  // labels are not duplicated.
   $: videoLabels = {
     playLabel: $t('ui.video.play'),
     pauseLabel: $t('ui.video.pause'),
@@ -76,7 +78,7 @@
     timeText: (current, total) => $t('ui.video.time', { current, total }),
   };
 
-  // Строки пропавших файлов для List кита; метаданные — второй строкой.
+  // Rows of missing files for the kit's List; the metadata is the second row.
   $: missingListItems = visibleMissing.map((item) => ({
     id: item.id,
     label: item.name,
@@ -140,7 +142,7 @@
     return new Date(at).toLocaleDateString($lang === 'ru' ? 'ru-RU' : 'en-GB');
   }
 
-  /** Хост в метаданных — слово из словаря, а не внутренний ключ. */
+  /** The host in the metadata — a word from the dictionary, not an inner key. */
   function hostLabel(host) {
     if (!host) return '';
     if (host === 'disk') return $t('ui.gallery.hostDisk');
@@ -150,18 +152,18 @@
   }
 
   /**
-   * Строка результата стирается сама: «Link copied» не должен висеть над
-   * сеткой до следующего действия, как постер, потерявший смысл.
+   * The result line clears itself: "Link copied" must not hang over the
+   * grid until the next action, like a poster that lost its meaning.
    */
   function setStatusLine(text, kind = 'info') {
     status = text;
     statusKind = kind;
     if (statusTimer) clearTimeout(statusTimer);
-    // Ошибки сами не стираются: подтверждение успеха может уйти, отказ — нет.
+    // Errors do not clear themselves: a success confirmation may go, a refusal may not.
     if (text && (kind === 'info' || kind === 'success')) statusTimer = setTimeout(() => (status = ''), 6000);
   }
 
-  /** Главное действие карточки: ссылка важнее всего, файл — запасной путь. */
+  /** The main action of the card: the link matters most, the file is a fallback. */
   function primaryOf(item) {
     if (item.url) return { action: 'copy-link', label: $t('ui.gallery.copyLink') };
     if (item.exists) {
@@ -173,7 +175,7 @@
     return null;
   }
 
-  /** Пункты Menu «Ещё»: файловые действия одним списком, как их ждёт кит. */
+  /** The items of the "More" menu: the file actions in one list, the way the kit expects them. */
   function tailItemsOf(item) {
     const items = [];
     if (item.url) {
@@ -221,7 +223,7 @@
     }
   }
 
-  /** Enter или Space на карточке: предпросмотр, а без него — главное действие. */
+  /** Enter or Space on a card: the preview, and without one the main action. */
   function activate(item) {
     if (previewable(item)) {
       openPreview(item);
@@ -236,21 +238,23 @@
   }
 
   /**
-   * Клавиатура карточки, но не меню внутри неё: стрелки и Enter у Menu свои,
-   * а проброс на сетку открывал бы предпросмотр поверх выбранного пункта.
+   * The keyboard of the card, but not of the menu inside it: the arrows and
+   * Enter belong to the Menu, and passing them on to the grid would open
+   * the preview over the selected item.
    */
   function onArticleKeydown(event, index, total) {
     const t = event.target;
     if (t instanceof Element && (t.closest('[role="menu"]') || t.closest('[role="region"]'))) return;
-    // Enter/Space на кнопках внутри карточки — их действие, а не превью:
-    // обработчик карточки здесь перехватывал нажатие, и «Copy link» с
-    // клавиатуры не срабатывала вообще.
+    // Enter/Space on the buttons inside a card is their own action, not the
+    // preview: the card handler caught the press here, and "Copy link"
+    // from the keyboard did not fire at all.
     if ((event.key === 'Enter' || event.key === ' ') && t !== event.currentTarget) return;
     onCardKeydown(event, index, total);
   }
 
-  // Предпросмотр — Modal кита: фокус внутри, Esc и возврат фокуса на карточку
-  // он держит сам; приложение только называет открытый файл и закрывает по кнопке.
+  // The preview is the kit's Modal: it keeps the focus inside, Esc and the
+  // return of the focus to the card itself; the app only names the opened
+  // file and closes it on the button.
   function openPreview(item) {
     preview = item;
     previewOpen = true;
@@ -261,7 +265,7 @@
     previewOpen = false;
   }
 
-  /** Стрелки ходят по сетке; колонки считаются по фактической раскладке. */
+  /** The arrows walk the grid; the columns are counted by the actual layout. */
   function onCardKeydown(event, index, total) {
     const cards = gridEl ? gridEl.querySelectorAll('article') : [];
     if (!cards.length) return;
@@ -376,8 +380,8 @@
       {#if visibleItems.length}
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" bind:this={gridEl}>
           {#each visibleItems as item, index (item.id)}
-            <!-- Card кита даёт поверхности; article внутри несёт семантику и
-                 клавиатуру сетки, которую Card не пробрасывает. -->
+            <!-- The kit's Card gives the surfaces; the article inside carries the
+                 semantics and the grid keyboard that Card does not pass on. -->
             <Card padding="none" class="transition-shadow duration-fast hover:shadow-lift">
             <article
               tabindex={index === focusIndex ? 0 : -1}
@@ -421,7 +425,7 @@
                   {/if}
                 </div>
               {:else}
-                <!-- Без превью карточка не жжёт ящик ради одного слова. -->
+                <!-- Without a preview the card does not burn a box over one word. -->
                 <div class="flex h-16 w-full items-center justify-center rounded-t-ui border-b border-line bg-canvas text-ink-soft">
                   <span class="text-xs font-medium uppercase tracking-widest">{kindLabel(item.kind)}</span>
                 </div>
@@ -483,7 +487,7 @@
                         </svelte:fragment>
                       </Menu>
                     {:else if item.url}
-                      <!-- Ссылка без файла: файловых действий нет, остаётся открыть. -->
+                      <!-- A link without a file: there are no file actions, only opening. -->
                       <Button variant="quiet" size="sm" on:click={() => act(item, 'open-link')}>
                         {$t('ui.gallery.openLink')}
                       </Button>
@@ -533,7 +537,7 @@
               {/if}
             </svelte:fragment>
           </List>
-          <!-- Подсказка о копиях — один раз над строками, а не в каждой. -->
+          <!-- The hint about copies — once above the rows, not in every one. -->
           <p class="text-xs leading-relaxed text-ink-faint">{$t('ui.gallery.fileMissing')}</p>
         </div>
       {/if}
@@ -585,17 +589,17 @@
 </Modal>
 
 <style>
-  /* Последнее слово абзаца не висит одно на четвёртой строке: детектор
-     помечал этот перенос в каждой подсказке. Именно text-wrap-style, а не
-     shorthand text-wrap: shorthand сбрасывает nowrap у truncate, и длинные
-     имена файлов начинали переноситься вместо обрезки с многоточием. */
+  /* The last word of a paragraph does not hang alone on a fourth line: the
+     detector flagged that break in every hint. It is text-wrap-style and not
+     the shorthand text-wrap: the shorthand resets the nowrap of truncate,
+     and long file names began to wrap instead of being cut with an ellipsis. */
   p {
     text-wrap-style: pretty;
   }
 
-  /* Появление карточек: только opacity, без transform — трансформ на карточке
-     создаёт stacking context, и панель Menu внутри проигрывала соседним
-     плиткам. Каскад только по первым восьми, дальше задержка не растёт. */
+  /* The appearance of the cards: opacity only, without transform — a transform on
+     a card creates a stacking context, and the Menu panel inside lost to the
+     neighbouring tiles. The cascade only covers the first eight, the delay does not grow. */
   @keyframes card-in {
     from {
       opacity: 0;
@@ -607,9 +611,9 @@
   article {
     animation: card-in 240ms ease-out both;
   }
-  /* Миниатюры в сетке — на всю ширину плитки без чёрных полей: кадр
-     обрезается под 16/9, как принято у превью. В диалоге предпросмотра
-     плеер остаётся contain и показывает кадр целиком. */
+  /* The thumbnails in the grid take the full width of the tile without black
+     bars: the frame is cut to 16/9, as previews do. In the preview dialog
+     the player stays contain and shows the frame whole. */
   :global(.video-fill video) {
     object-fit: cover;
   }

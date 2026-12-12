@@ -1,16 +1,20 @@
 <script>
   /**
-   * Панель записи: время, пауза и остановка.
+   * The recording panel: the time, the pause and the stop.
    *
-   * Живёт поверх всех окон, но фокус не забирает: showInactive в главном
-   * процессе. Кнопки шлют команду и ничего не решают сами, состояние всегда
-   * приходит обратно из главного процесса — так панель и трей не расходятся.
-   * Кнопки — IconButton кита; свой CSS задаёт только рамку панели (окно
-   * прозрачное) и стоп-кнопку под danger кита.
+   * It lives over all the windows but takes no focus: showInactive in the
+   * main process. The buttons send a command and decide nothing themselves,
+   * the state always comes back from the main process — that way the panel
+   * and the tray do not drift apart. The buttons are the kit's IconButton;
+   * the own CSS sets only the frame of the panel (the window is
+   * transparent) and the stop button under the kit's danger.
    */
   import { IconButton } from '@monos/ui';
+  import en from '../../src/locales/en.json';
+  import ru from '../../src/locales/ru.json';
 
-  let ru = false;
+  const dicts = { en, ru };
+  let dict = dicts.en;
   let paused = false;
   let elapsed = 0;
 
@@ -27,13 +31,14 @@
     window.puuushChrome.onState((payload) => {
       if (!payload) return;
       if (payload.lang) document.documentElement.lang = payload.lang;
-      ru = payload.lang === 'ru';
+      dict = dicts[payload.lang] || dicts.en;
       paused = payload.state === 'paused';
       elapsed = payload.elapsed || 0;
     });
   }
 
-  // Класс на body — прежний контракт панели: по нему работает индикация паузы.
+  // The class on the body is the old contract of the panel: the pause
+  // indication works by it.
   $: document.body.classList.toggle('paused', paused);
 
   function toggle() {
@@ -53,7 +58,7 @@
     id="toggle"
     size="md"
     variant="outline"
-    label={paused ? (ru ? 'Продолжить' : 'Resume') : ru ? 'Пауза' : 'Pause'}
+    label={paused ? dict['rec.panel.resume'] : dict['rec.panel.pause']}
     on:click={toggle}
   >
     {#if paused}
@@ -71,7 +76,7 @@
     id="stop"
     size="md"
     variant="ghost"
-    label={ru ? 'Остановить' : 'Stop'}
+    label={dict['rec.panel.stop']}
     class="stop-btn"
     on:click={stop}
   >
@@ -126,7 +131,7 @@
     opacity: 1;
   }
 
-  /* Стоп — опасное действие: заливка и текст, как у danger-кнопки кита. */
+  /* Stop is a dangerous action: the fill and the text, like the kit's danger button. */
   :global(.stop-btn) {
     background: var(--ui-danger-text);
     color: var(--ui-bg);

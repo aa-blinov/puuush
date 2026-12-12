@@ -486,5 +486,12 @@
   "editor.hint.select": "Клик по метке выделяет её, Del удаляет.",
   "editor.loading": "Загрузка…",
   "ui.check.editor": "Открывать редактор после выбора области",
-  "ui.hint.editor": "Стрелки, текст, пиксели поверх секретов и обрезка до отправки снимка. Enter отправляет, Esc отбрасывает."
+  "ui.hint.editor": "Стрелки, текст, пиксели поверх секретов и обрезка до отправки снимка. Enter отправляет, Esc отбрасывает.",
+  "rec.frame.recording": "Запись",
+  "rec.frame.paused": "Пауза",
+  "rec.frame.error": "MediaRecorder остановился с ошибкой",
+  "rec.notFinished": "MediaRecorder не завершился",
+  "rec.panel.pause": "Пауза",
+  "rec.panel.resume": "Продолжить",
+  "rec.panel.stop": "Остановить"
 }

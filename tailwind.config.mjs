@@ -1,11 +1,11 @@
 import preset from '@monos/ui/tailwind-preset';
 
 /**
- * Tailwind поверх пресета моноса.
+ * Tailwind on top of the preset of the kit.
  *
- * В content обязательно лежит каталог кита: его компоненты написаны на
- * утилитах Tailwind, и без сканирования их исходников в сборке не будет ни
- * bg-surface, ни text-ink-soft.
+ * The directory of the kit must be in content: its components are written
+ * with Tailwind utilities, and without scanning their sources the build has
+ * neither bg-surface nor text-ink-soft.
  */
 export default {
   presets: [preset],

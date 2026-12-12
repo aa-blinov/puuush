@@ -4,10 +4,10 @@ name: release
 # the project ships, and the changelog section for that version becomes the
 # release body.
 #
-# Три платформы собираются нативно на своих раннерах: electron-builder не
-# умеет кросс-сборку, .dmg собирается только на macOS, а .exe — только на
-# Windows. Релиз собирается из того, что собрали эти job'ы: файлы складываются
-# в выдачу джобы и скачиваются в джобе релиза.
+# The three platforms are built natively on their own runners: electron-builder
+# cannot cross-build, a .dmg is built only on macOS, and an .exe only on
+# Windows. The release is assembled from what these jobs built: the files are
+# put into the output of the job and downloaded in the release job.
 on:
   push:
     tags: ['v*']
@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   verify:
-    name: Проверка версии
+    name: Version check
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -35,26 +35,26 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Сверка тега с версией в package.json
+      - name: Match the tag against the version in package.json
         id: version
         env:
-          # Через env, а не прямой подстановкой в shell: значение приходит
-          # снаружи, и кавычка в нём стала бы командой.
+          # Through env, and not by a direct substitution into the shell: the
+          # value comes from outside, and a quote in it would become a command.
           RAW_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           TAG="$RAW_TAG"
           TAG="${TAG#v}"
           PKG="$(node -p "require('./package.json').version")"
           if [ "$TAG" != "$PKG" ]; then
-            echo "::error::тег $TAG и версия в package.json $PKG разошлись"
+            echo "::error::the tag $TAG and the version $PKG in package.json have drifted apart"
             exit 1
           fi
           echo "version=$PKG" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Выпускаем $PKG"
+          echo "Releasing $PKG"
 
   build:
-    name: Сборка ${{ matrix.name }}
+    name: Build ${{ matrix.name }}
     needs: verify
     strategy:
       fail-fast: false
@@ -95,66 +95,71 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Окна интерфейса собираются из renderer/ в src/renderer/: без этого
-      # шага в пакете не будет ни настроек, ни выбора области.
+      # The interface windows are built from renderer/ into src/renderer/:
+      # without this step the package has neither the settings nor the region
+      # picker in it.
       - run: npm run build:renderer
-      - name: Сборка
+      - name: Build
         if: matrix.name == 'linux' || matrix.name == 'windows'
-        # Подпись Windows включается сама, когда в секретах репозитория
-        # появляются WIN_CSC_LINK (pfx в base64) и WIN_CSC_KEY_PASSWORD:
-        # electron-builder берёт их из окружения. Пока секретов нет, переменные
-        # пустые, и сборка остаётся неподписанной, как и раньше.
+        # The Windows signature turns on by itself when the secrets of the
+        # repository gain WIN_CSC_LINK (a pfx in base64) and
+        # WIN_CSC_KEY_PASSWORD: electron-builder takes them from the
+        # environment. While there are no secrets the variables are empty, and
+        # the build stays unsigned, as it was before.
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run ${{ matrix.script }}
-      - name: Сборка (macOS)
+      - name: Build (macOS)
         if: matrix.name != 'linux' && matrix.name != 'windows'
         env:
-          # Сертификат Developer ID и учётная запись для нотификации. Пока
-          # секретов нет, сборка идёт с подписью ad-hoc: приложение запускается,
-          # но macOS спрашивает подтверждение при первом открытии. Секреты
-          # появятся — и вопросов больше не будет.
+          # The Developer ID certificate and the account for the notification.
+          # While there are no secrets the build goes with an ad-hoc
+          # signature: the application starts, but macOS asks for a
+          # confirmation on the first open. The secrets will appear — and the
+          # question will be gone.
           CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npm run ${{ matrix.script }}
-      # Сборка macOS проверяет образ сама: если он битый, джоба падает и
-      # релиз не выходит, вместо того чтобы ломаться у человека.
-      - name: Проверка образа
+      # The macOS build checks the image itself: if it is broken, the job
+      # fails and the release does not come out, instead of it breaking on a
+      # person's machine.
+      - name: Check the image
         if: matrix.name != 'linux' && matrix.name != 'windows'
         run: node scripts/check-dmg.cjs dist
-      - name: Проверка подписи приложения
+      - name: Check the signature of the application
         if: matrix.name != 'linux' && matrix.name != 'windows'
         run: |
-          # Подпись проверяется настоящим codesign на настоящем Mac: без
-          # подписи приложение на Apple silicon не запускается, и macOS
-          # называет это «приложение повреждено». Сборка проходит успешно и
-          # без подписи, поэтому проверять надо здесь.
+          # The signature is checked with a real codesign on a real Mac:
+          # without a signature the application does not run on Apple silicon,
+          # and macOS calls it "the application is damaged". The build passes
+          # successfully without a signature, so it has to be checked here.
           APP="$(find dist -maxdepth 2 -name 'puuush.app' -type d | head -1)"
           if [ -z "$APP" ]; then
-            echo "::error::приложение не собрано"
+            echo "::error::the application was not built"
             exit 1
           fi
-          # Просто спрашиваем подпись: codesign ругается ненулевым кодом,
-          # если бандл не подписан вовсе. Строгая проверка с цепочкой
-          # сертификатов тут не годится: подпись ad-hoc цепочки не имеет.
+          # We only ask about the signature: codesign complains with a
+          # non-zero code if the bundle is not signed at all. A strict check
+          # with a chain of certificates does not do here: an ad-hoc signature
+          # has no chain.
           codesign -dv --verbose=2 "$APP" 2>&1 | head -6
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.paths }}
-          # Пустая выдача означает, что сборка не вышла: молчаливый релиз без
-          # файла хуже, чем упавший.
+          # An empty output means the build did not come out: a silent release
+          # without a file is worse than a failed one.
           if-no-files-found: error
 
   release:
-    name: Релиз
+    name: Release
     needs: [verify, build]
-    # Публикуем только по тегу. Ручной запуск без тега собирает пакеты, но
-    # релиз не создаёт: тег — это версия, а не кнопка.
+    # We publish only on a tag. A manual run without a tag builds the
+    # packages, but creates no release: a tag is a version, not a button.
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     runs-on: ubuntu-24.04
     permissions:
@@ -170,10 +175,10 @@ jobs:
           path: release-artifacts
           merge-multiple: true
 
-      - name: Заметки релиза
+      - name: Release notes
         run: node scripts/release-notes.cjs "${{ needs.verify.outputs.version }}" > release-notes.md
 
-      - name: Опубликовать релиз
+      - name: Publish the release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.verify.outputs.version }}

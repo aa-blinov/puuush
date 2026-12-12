@@ -1,12 +1,12 @@
 'use strict';
 /**
- * Регрессии, найденные ревью и ручными замерами.
+ * Regressions found by reviews and by manual measurements.
  *
- * Почему отдельный файл: каждый из этих дефектов прошёл 38 основных тестов
- * зелёными. В одном случае тесты слушали ipcMain и обходили сломанный код,
- * в другом заглушки не отдавали заголовки длины, в третьем валидатор стоял
- * на общем читателе и ломал историю. Здесь каждый закрыт точной проверкой
- * той ошибки, а не признака рядом с ней.
+ * Why a separate file: each of these defects passed the 38 main tests green.
+ * In one case the tests listened to ipcMain and bypassed the broken code, in
+ * another the stubs did not return the length headers, in the third the
+ * validator stood on the shared reader and broke the history. Here each one is
+ * closed with an exact check of that error, not of a sign next to it.
  *
  *     node --test test/regressions.test.js
  */
@@ -24,7 +24,7 @@ const upload = require('../src/upload.js');
 const { t } = require('../src/i18n.js');
 const server = require('../server/index.js');
 
-/** Ставит заглушку electron и даёт изолированный каталог настроек. */
+/** Installs the electron stub and gives an isolated settings directory. */
 function withStore(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-reg-'));
   const real = Module._load;
@@ -46,10 +46,10 @@ function withStore(fn) {
 }
 
 // ---------------------------------------------------------------------------
-// История переставала существовать
+// The history stopped existing
 // ---------------------------------------------------------------------------
 
-test('история не путается с настройками и не блокирует загрузки', () => {
+test('the history is not confused with the settings and does not block the uploads', () => {
   withStore((load, dir) => {
     fs.writeFileSync(path.join(dir, 'settings.json'), '{"host":"auto"}');
     const store = load();
@@ -58,17 +58,17 @@ test('история не путается с настройками и не б�
     }
 
     const again = load();
-    // Четыре записи обязаны выжить: раньше каждое чтение истории возвращало
-    // пустой массив, и следующая запись затирала предыдущую.
-    assert.strictEqual(again.getHistory().length, 4, 'все четыре записи должны сохраниться');
-    assert.strictEqual(again.getHistory()[0].url, 'https://x/4.png', 'новые первыми');
-    // И чтение истории не должно выставлять признак поломки настроек:
-    // из-за этого блокировались все загрузки.
-    assert.strictEqual(again.brokenReason(), null, 'история не должна ломать настройки');
+    // All four records must survive: before, every read of the history returned
+    // an empty array, and the next record wiped the previous one.
+    assert.strictEqual(again.getHistory().length, 4, 'all four records must be kept');
+    assert.strictEqual(again.getHistory()[0].url, 'https://x/4.png', 'the newest first');
+    // And reading the history must not set the broken-settings flag:
+    // because of it all the uploads were blocked.
+    assert.strictEqual(again.brokenReason(), null, 'the history must not break the settings');
   });
 });
 
-test('битая история не считается поломкой настроек', () => {
+test('a broken history is not counted as a broken settings', () => {
   withStore((load, dir) => {
     fs.writeFileSync(path.join(dir, 'settings.json'), '{"host":"own"}');
     fs.writeFileSync(path.join(dir, 'history.json'), '{не массив');
@@ -80,27 +80,27 @@ test('битая история не считается поломкой нас�
 });
 
 // ---------------------------------------------------------------------------
-// Повреждение настроек блокирует отправку наружу
+// A damaged settings blocks sending anything outward
 // ---------------------------------------------------------------------------
 
-test('пустой и странный settings.json считаются поломкой', () => {
+test('an empty and a strange settings.json are counted as broken', () => {
   const cases = [
-    ['   ', 'пустой файл'],
-    ['[]', 'массив вместо объекта'],
+    ['   ', 'empty file'],
+    ['[]', 'an array instead of an object'],
     ['null', 'null'],
-    ['{"host":"чепуха"}', 'незнакомый режим хостинга'],
+    ['{"host":"чепуха"}', 'an unknown hosting mode'],
   ];
   for (const [content, label] of cases) {
     withStore((load, dir) => {
       fs.writeFileSync(path.join(dir, 'settings.json'), content);
       const store = load();
       store.getSettings();
-      assert.ok(store.brokenReason(), `${label}: повреждение должно быть замечено`);
+      assert.ok(store.brokenReason(), `${label}: the damage must be noticed`);
     });
   }
 });
 
-test('корректный settings.json поломкой не считается', () => {
+test('a correct settings.json is not counted as broken', () => {
   withStore((load, dir) => {
     fs.writeFileSync(path.join(dir, 'settings.json'), '{"host":"own","own":{"base_url":"https://x.test"}}');
     const store = load();
@@ -110,10 +110,10 @@ test('корректный settings.json поломкой не считаетс�
 });
 
 // ---------------------------------------------------------------------------
-// Loopback: ключ не должен уходить по http наружу
+// Loopback: the key must not go outward over http
 // ---------------------------------------------------------------------------
 
-test('http разрешён только настоящему loopback, а не похожему имени', () => {
+test('http is allowed only for a real loopback, not for a similar name', () => {
   const key = 'a'.repeat(64);
   const allowed = ['127.0.0.1', '127.1.2.3', 'localhost', '[::1]'];
   const denied = [
@@ -125,21 +125,21 @@ test('http разрешён только настоящему loopback, а не 
   ];
   for (const host of allowed) {
     assert.strictEqual(upload.validateOwn({ base_url: 'http://' + host, write_key: key }), '',
-      `${host} это loopback, http должен быть разрешён`);
+      `${host} is loopback, http must be allowed`);
   }
   for (const host of denied) {
     assert.ok(upload.validateOwn({ base_url: 'http://' + host, write_key: key }),
-      `${host} не loopback, http должен быть запрещён`);
+      `${host} is not loopback, http must be forbidden`);
   }
 });
 
 // ---------------------------------------------------------------------------
-// validateOwn совпадает с тем, что делает настоящая загрузка
+// validateOwn matches what a real upload does
 // ---------------------------------------------------------------------------
 
-test('validateOwn отвергает нелатинский ключ и мусорный адрес', () => {
+test('validateOwn rejects a non-Latin key and a rubbish address', () => {
   const key = 'a'.repeat(64);
-  // Тексты берутся из словаря: проверка не должна ломаться от перевода.
+  // The texts are taken from the dictionary: the check must not break on a translation.
   assert.match(upload.validateOwn({ base_url: 'https://x.test', write_key: 'ключ по русски' }),
     new RegExp(t('own.keyNotAscii')));
   assert.match(upload.validateOwn({ base_url: 'https://x.test', write_key: 'ключ с пробелами' }),
@@ -152,7 +152,7 @@ test('validateOwn отвергает нелатинский ключ и мусо
 });
 
 // ---------------------------------------------------------------------------
-// Проверка ссылки: сервер без Range и обрезанный файл
+// The link check: a server without Range and a truncated file
 // ---------------------------------------------------------------------------
 
 function serve(bytes, { headers = {}, ignoreRange = true } = {}) {
@@ -168,7 +168,7 @@ function serve(bytes, { headers = {}, ignoreRange = true } = {}) {
   });
 }
 
-test('рабочая ссылка на большой файл, где сервер игнорирует Range', async () => {
+test('a working link to a big file, where the server ignores Range', async () => {
   const big = Buffer.alloc(5 * 1024 * 1024, 0x42);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-big-'));
   const file = path.join(dir, 'big.bin');
@@ -183,13 +183,13 @@ test('рабочая ссылка на большой файл, где серв�
     s.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  // Раньше проверка тянула файл целиком и объявляла ссылку битой на всём,
-  // что тяжелее 2 МБ.
-  assert.strictEqual(ok, true, 'файл 5 МБ без Range должен признаваться рабочим');
-  assert.ok(Date.now() - t0 < 3000, 'проверка не должна качать файл целиком');
+  // Before, the check pulled the whole file and declared the link broken for
+  // everything heavier than 2 MB.
+  assert.strictEqual(ok, true, 'a 5 MB file without Range must be recognised as working');
+  assert.ok(Date.now() - t0 < 3000, 'the check must not download the whole file');
 });
 
-test('сервер, отдавший обрезок, отвергается', async () => {
+test('a server that returned a truncated piece is rejected', async () => {
   const big = Buffer.alloc(5 * 1024 * 1024, 0x42);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-cut-'));
   const file = path.join(dir, 'big.bin');
@@ -203,10 +203,10 @@ test('сервер, отдавший обрезок, отвергается', as
     s.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  assert.strictEqual(ok, false, 'первые байты совпали, но размер меньше: ссылка битая');
+  assert.strictEqual(ok, false, 'the first bytes matched, but the size is smaller: the link is broken');
 });
 
-test('проверка отказывает, если локальный файл не прочитался', async () => {
+test('the check refuses if the local file could not be read', async () => {
   const s = await serve(Buffer.alloc(1024, 0x42));
   let ok;
   try {
@@ -214,39 +214,39 @@ test('проверка отказывает, если локальный фай�
   } finally {
     s.close();
   }
-  // Раньше такая проверка ослаблялась до «подтверждаем хотя бы код».
+  // Before, such a check weakened down to "confirm at least the code".
   assert.strictEqual(ok, false);
 });
 
 // ---------------------------------------------------------------------------
-// Тестовая заглушка не должна вызывать саму себя
+// The test stub must not call itself
 // ---------------------------------------------------------------------------
 
-test('восстановление заглушки не оставляет рекурсию', async () => {
+test('restoring the stub leaves no recursion', async () => {
   const prev = upload.__setRequestForTests(async () => ({ status: 200, headers: {}, body: Buffer.from('') }));
   upload.__restoreRequestForTests(prev);
-  // Раньше сохранялась сама обёртка request, и настоящий запрос уходил в
-  // переполнение стека.
-  assert.strictEqual(upload.__request, undefined, 'заглушка должна исчезнуть');
+  // Before, the request wrapper itself was saved, and a real request went into
+  // a stack overflow.
+  assert.strictEqual(upload.__request, undefined, 'the stub must disappear');
 
   const p2 = upload.__setRequestForTests(async () => ({ status: 200, headers: {}, body: Buffer.from('') }));
   assert.strictEqual(typeof upload.__request, 'function');
   upload.__restoreRequestForTests(p2);
 
-  // И живой сетевой вызов после восстановления обязан работать.
+  // And a live network call after the restore must work.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-net-'));
   const file = path.join(dir, 'a.png');
   fs.writeFileSync(file, Buffer.alloc(64, 0x42));
   try {
     const r = await upload.verify('http://127.0.0.1:1/не-работает', 64, file);
-    assert.strictEqual(r, false, 'недоступный адрес даёт отказ, а не исключение');
+    assert.strictEqual(r, false, 'an unreachable address gives a refusal, not an exception');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
 // ---------------------------------------------------------------------------
-// Multipart: границы, которые лишь похожи на границу
+// Multipart: boundaries that only look like a boundary
 // ---------------------------------------------------------------------------
 
 function multipart(payload, boundary) {
@@ -256,37 +256,37 @@ function multipart(payload, boundary) {
   return Buffer.concat([head, Buffer.from(payload), tail]);
 }
 
-test('multipart не режет файл по строке, похожей на границу', () => {
+test('multipart does not cut the file by a line that looks like a boundary', () => {
   for (const payload of [
     'обычное содержимое',
     'first\r\n--BOUNDextra\r\nlast',
-    '--BOUND-- внутри данных',
+    '--BOUND-- inside the data',
     '',
     'данные с \x00 \x01 \x02 в середине',
   ]) {
     const parts = server.parseMultipart(multipart(payload, 'BOUND'), 'BOUND');
     const got = parts.length ? Buffer.from(parts[0].data).toString('utf8') : '(нет частей)';
-    assert.strictEqual(got, payload, `файл исказился на ${JSON.stringify(payload)}`);
+    assert.strictEqual(got, payload, `the file got distorted at ${JSON.stringify(payload)}`);
   }
 });
 
-test('multipart находит обычную границу между частями', () => {
+test('multipart finds an ordinary boundary between the parts', () => {
   const body = Buffer.concat([
     Buffer.from('--B\r\nContent-Disposition: form-data; name="a"\r\n\r\nпервая\r\n'),
     Buffer.from('--B\r\nContent-Disposition: form-data; name="b"\r\n\r\nвторая\r\n'),
     Buffer.from('--B--\r\n'),
   ]);
   const parts = server.parseMultipart(body, 'B');
-  assert.strictEqual(parts.length, 2, 'обе части должны быть разобраны');
+  assert.strictEqual(parts.length, 2, 'both parts must be parsed');
   assert.strictEqual(Buffer.from(parts[0].data).toString(), 'первая');
   assert.strictEqual(Buffer.from(parts[1].data).toString(), 'вторая');
 });
 
 // ---------------------------------------------------------------------------
-// Уборщик не сносит свежие файлы при свободной квоте
+// The sweeper does not knock out fresh files when the quota is free
 // ---------------------------------------------------------------------------
 
-test('уборщик считает квоту после удаления просроченных', async () => {
+test('the sweeper counts the quota after removing the expired ones', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-sweep-'));
   const mk = (days) => {
     const id = crypto.randomBytes(12).toString('hex');
@@ -308,13 +308,13 @@ test('уборщик считает квоту после удаления пр�
   const left = fs.readdirSync(dir).length;
   fs.rmSync(dir, { recursive: true, force: true });
 
-  // Раньше превышение считалось от общего числа файлов, и все десять свежих
-  // сносились, хотя квота давно освободилась.
-  assert.strictEqual(r.dropped, 90, 'удалены должны быть только просроченные');
-  assert.strictEqual(left, 10, 'свежие файлы обязаны уцелеть');
+  // Before, the excess was counted from the total number of files, and all ten
+  // fresh ones were knocked out, although the quota had long been freed.
+  assert.strictEqual(r.dropped, 90, 'only the expired ones must be removed');
+  assert.strictEqual(left, 10, 'the fresh files must survive');
 });
 
-test('уборщик всё же сносит лишнее, когда свежих больше квоты', async () => {
+test('the sweeper still knocks out the excess when there are more fresh ones than the quota', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-sweep2-'));
   for (let i = 0; i < 5; i++) {
     const id = crypto.randomBytes(12).toString('hex');
@@ -332,29 +332,30 @@ test('уборщик всё же сносит лишнее, когда свеж�
   await server.sweep(cfg);
   const left = fs.readdirSync(dir).length;
   fs.rmSync(dir, { recursive: true, force: true });
-  assert.strictEqual(left, 2, 'при настоящем переполнении лишнее сносится');
+  assert.strictEqual(left, 2, 'on a real overflow the excess is knocked out');
 });
 
 // ---------------------------------------------------------------------------
-// Сервер: границы ответа
+// Server: the edges of the answer
 // ---------------------------------------------------------------------------
 
-test('сервер не рвёт длинную загрузку через пять минут', () => {
-  // Node ставит requestTimeout в 5 минут по умолчанию. Часовая запись на
-  // домашнем канале идёт дольше, и сервер закрывал бы соединение посреди
-  // тела, хотя клиент и max_video_bytes рассчитаны на два часа.
+test('the server does not break a long upload after five minutes', () => {
+  // Node sets requestTimeout to 5 minutes by default. An hour-long recording on
+  // a home channel runs longer, and the server would close the connection in
+  // the middle of the body, although the client and max_video_bytes are
+  // calculated for two hours.
   const srv = server.createServer({
     dir: os.tmpdir(), writeKey: 'k'.repeat(64), publicBase: 'https://x.test',
     maxBytes: 1e6, maxVideoBytes: 4e9, maxTotalBytes: 1e12,
     maxFiles: 10, keepDays: 30, edgePrefix: '172.40.0.', host: '127.0.0.1', port: 0,
   });
-  assert.ok(srv.requestTimeout >= 2 * 60 * 60 * 1000, 'загрузка встречи должна укладываться в два часа');
+  assert.ok(srv.requestTimeout >= 2 * 60 * 60 * 1000, 'a meeting upload must fit into two hours');
   srv.close();
 });
 
-test('сервер отвечает на ping только по своему протоколу', async () => {
-  // Проверка сервера в окне настроек принимала любой HTTP 200, включая
-  // HTML-заглушку обратного прокси, и показывала зелёным.
+test('the server answers a ping only in its own protocol', async () => {
+  // The server check in the settings window accepted any HTTP 200, including
+  // the HTML stub of a reverse proxy, and showed it green.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-ping-'));
   const cfgPath = path.join(dir, 'config.json');
   const key = 'c'.repeat(64);
@@ -370,13 +371,13 @@ test('сервер отвечает на ping только по своему п�
   const base = 'http://127.0.0.1:' + srv.address().port;
   try {
     const noKey = await fetch(`${base}/v1/ping`);
-    assert.strictEqual(noKey.status, 401, 'ping без ключа закрыт');
+    assert.strictEqual(noKey.status, 401, 'a ping without a key is closed');
     const badKey = await fetch(`${base}/v1/ping`, { headers: { Authorization: 'Bearer wrong' } });
     assert.strictEqual(badKey.status, 401);
     const ok = await fetch(`${base}/v1/ping`, { headers: { Authorization: `Bearer ${key}` } });
     assert.strictEqual(ok.status, 200);
     const body = await ok.json();
-    assert.strictEqual(body.service, 'puuush-server', 'ответ должен опознаваться сервером');
+    assert.strictEqual(body.service, 'puuush-server', 'the answer must be recognised as the server');
     assert.strictEqual(body.ok, true);
   } finally {
     await new Promise((r) => srv.close(r));
@@ -386,9 +387,10 @@ test('сервер отвечает на ping только по своему п�
   }
 });
 
-test('сервер не течёт файлами, когда метаданные записать не удалось', async () => {
-  // Раньше meta.json писался вне блока очистки: кончись место, клиент получал
-  // 500 и уходил к другому хостингу, а файл уже лежал публично без метаданных.
+test('the server does not leak files when the metadata could not be written', async () => {
+  // Before, meta.json was written outside the cleanup block: the disk filled
+  // up, the client got a 500 and went to another host, and the file already
+  // lay there publicly without metadata.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-meta-'));
   const cfgPath = path.join(dir, 'config.json');
   const key = 'd'.repeat(64);
@@ -408,13 +410,13 @@ test('сервер не течёт файлами, когда метаданны
     const res = await fetch(`${base}/v1/uploads`, {
       method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form,
     });
-    assert.strictEqual(res.status, 201, 'обычная загрузка проходит');
+    assert.strictEqual(res.status, 201, 'an ordinary upload passes');
     const dirs = fs.readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && /^[0-9a-f]{24}$/.test(e.name));
-    assert.strictEqual(dirs.length, 1, 'файл должен лежать в своём каталоге');
-    assert.ok(fs.existsSync(path.join(dir, dirs[0].name, 'meta.json')), 'метаданные на месте');
+    assert.strictEqual(dirs.length, 1, 'the file must lie in its own directory');
+    assert.ok(fs.existsSync(path.join(dir, dirs[0].name, 'meta.json')), 'the metadata is in place');
     const meta = JSON.parse(fs.readFileSync(path.join(dir, dirs[0].name, 'meta.json'), 'utf8'));
-    assert.ok(meta.expires_at, 'срок хранения должен возвращаться, README обещает честность');
+    assert.ok(meta.expires_at, 'the expiry date must be returned, the README promises honesty');
   } finally {
     await new Promise((r) => srv.close(r));
     if (prev === undefined) delete process.env.PUUUSH_CONFIG;
@@ -423,59 +425,59 @@ test('сервер не течёт файлами, когда метаданны
   }
 });
 
-test('X-Real-IP принимается только из сети edge 172.40.0.0/24', () => {
+test('X-Real-IP is accepted only from the edge network 172.40.0.0/24', () => {
   const req = (remote, rip) => ({
     socket: { remoteAddress: remote },
     headers: rip ? { 'x-real-ip': rip } : {},
   });
-  // Из сети edge заголовок читаем: адрес клиента поставил Caddy.
+  // From the edge network we read the header: Caddy set the client address.
   assert.strictEqual(server.clientIp(req('172.40.0.7', '203.0.113.9')), '203.0.113.9');
-  // Соседние сети заголовку не верят: там может стоять кто угодно.
+  // Neighbouring networks are not trusted with the header: anyone may stand there.
   assert.strictEqual(server.clientIp(req('172.40.1.7', '203.0.113.9')), '172.40.1.7');
   assert.strictEqual(server.clientIp(req('172.41.0.7', '203.0.113.9')), '172.41.0.7');
-  // Прямой клиент с подделанным заголовком остаётся сам собой.
+  // A direct client with a forged header stays itself.
   assert.strictEqual(server.clientIp(req('198.51.100.4', '203.0.113.9')), '198.51.100.4');
 });
 
-test('поломка настроек снимается, когда файл снова читается', () => {
+test('the settings breakage is cleared when the file can be read again', () => {
   withStore((load, dir) => {
     const f = path.join(dir, 'settings.json');
     fs.writeFileSync(f, '{oops');
     const store = load();
     store.getSettings();
-    assert.ok(store.brokenReason(), 'битый файл должен ставить признак');
-    // Человек поправил файл руками: перезапуск не должен быть нужен.
+    assert.ok(store.brokenReason(), 'a broken file must set the flag');
+    // The person fixed the file by hand: a restart must not be needed.
     fs.writeFileSync(f, '{"host":"own"}');
     store.getSettings();
-    assert.strictEqual(store.brokenReason(), null, 'прочитанный файл снимает признак');
+    assert.strictEqual(store.brokenReason(), null, 'a readable file clears the flag');
   });
 });
 
-test('потолки ответа считают байты, а не чанки', async () => {
+test('the answer ceilings count bytes, not chunks', async () => {
   const big = Buffer.alloc(5 * 1024 * 1024, 7);
   const srv = http.createServer((q, s) => { s.writeHead(200); s.end(big); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${srv.address().port}/`;
   try {
-    // stopAfter обязан оборвать чтение на заголовке и первых байтах: раньше
-    // он сравнивался с числом чанков, и тело приходило почти целиком.
+    // stopAfter must cut the reading at the header and the first bytes: before,
+    // it was compared with a number of chunks, and the body arrived almost whole.
     const r = await upload.request(url, { maxBytes: 128, stopAfter: 128 });
     assert.strictEqual(r.body.length, 128);
-    // Общий потолок тоже в байтах: 5 МБ через лимит в 2 МБ не проходят.
+    // The total ceiling is in bytes too: 5 MB through a 2 MB limit do not pass.
     await assert.rejects(upload.request(url), (e) => e.tooBig === true);
   } finally {
     await new Promise((r) => srv.close(r));
   }
 });
 
-test('clientIp: префикс сети edge берётся из конфига и понимает ::ffff:', () => {
+test('clientIp: the edge network prefix comes from the config and understands ::ffff:', () => {
   const req = (remote, rip) => ({ socket: { remoteAddress: remote }, headers: { 'x-real-ip': rip } });
   assert.strictEqual(server.clientIp(req('::ffff:172.40.0.7', '203.0.113.9')), '203.0.113.9');
   assert.strictEqual(server.clientIp(req('10.0.0.5', '203.0.113.9'), '10.0.0.'), '203.0.113.9');
   assert.strictEqual(server.clientIp(req('10.0.0.5', '203.0.113.9')), '10.0.0.5');
 });
 
-test('hasModifier: хоткей без модификатора отсекается', () => {
+test('hasModifier: a hotkey without a modifier is cut off', () => {
   const { hasModifier } = require('../src/hotkey.js');
   assert.ok(hasModifier('CommandOrControl+Shift+S'));
   assert.ok(hasModifier('Alt+F4'));
@@ -483,44 +485,44 @@ test('hasModifier: хоткей без модификатора отсекает
   assert.ok(!hasModifier('Enter'));
   assert.ok(!hasModifier('Shift+'));
   assert.ok(!hasModifier('Foo+S'));
-  // Shift один не модификатор: Shift+A перехватил бы заглавную A везде.
+  // Shift alone is not a modifier: Shift+A would intercept the capital A everywhere.
   assert.ok(!hasModifier('Shift+A'));
   assert.ok(hasModifier('Shift+Alt+A'));
 });
 
-test('setSettings не кладёт на диск то, что getSettings не примет', () => {
+test('setSettings does not put on the disk what getSettings would not accept', () => {
   withStore((load, dir) => {
     const store = load();
     assert.throws(() => store.setSettings({ host: 'bogus' }), /host/);
     assert.throws(() => store.setSettings({ lang: 'xx' }), /lang/);
     assert.throws(() => store.setSettings({ nope: 1 }), /nope/);
     assert.throws(() => store.setSettings({ keepLocalCopy: 'yes' }), /keepLocalCopy/);
-    assert.ok(!fs.existsSync(path.join(dir, 'settings.json')), 'отказ ничего не пишет');
+    assert.ok(!fs.existsSync(path.join(dir, 'settings.json')), 'a refusal writes nothing');
     assert.strictEqual(store.setSettings({ host: 'own', own: { base_url: 'https://x.y' } }).host, 'own');
     assert.strictEqual(store.brokenReason(), null);
   });
 });
 
-test('S3 — полноценная цель: настройка пишется, читается и переносится', () => {
+test('S3 is a full target: the setting is written, read and carried over', () => {
   withStore((load, dir) => {
     const store = load();
-    // Поля S3 пишутся по одному, как поля своего сервера.
+    // The S3 fields are written one by one, like the fields of the own server.
     store.setSettings({ s3: { endpoint: 'https://s3.example.com' } });
     store.setSettings({ s3: { bucket: 'puuush', access_key: 'a', secret_key: 'b' } });
     let next = store.getSettings();
     assert.strictEqual(next.s3.endpoint, 'https://s3.example.com');
     assert.strictEqual(next.s3.bucket, 'puuush');
-    // Регион и публичный адрес имеют значения по умолчанию, а не дыры.
+    // The region and the public address have default values, not holes.
     assert.strictEqual(next.s3.region, 'us-east-1');
     assert.strictEqual(next.s3.public_base, '');
 
-    // Хост «только S3» принимается и переживает перезапуск.
+    // The host "only S3" is accepted and survives a restart.
     store.setSettings({ host: 's3' });
     const again = load();
     assert.strictEqual(again.getSettings().host, 's3');
     assert.strictEqual(again.getSettings().s3.bucket, 'puuush');
 
-    // Старый файл без поля s3 не ломается и получает пустые значения.
+    // An old file without the s3 field does not break and gets empty values.
     fs.writeFileSync(path.join(dir, 'settings.json'), '{"host":"auto"}');
     const old = load().getSettings();
     assert.strictEqual(old.s3.endpoint, '');
@@ -530,13 +532,13 @@ test('S3 — полноценная цель: настройка пишется,
 });
 
 // ---------------------------------------------------------------------------
-// Раунд QA 1.4.0
+// QA round 1.4.0
 // ---------------------------------------------------------------------------
 
-test('keyFromEvent строит клавишу из event.code, а не из event.key', async () => {
+test('keyFromEvent builds the key from event.code, not from event.key', async () => {
   const { keyFromEvent } = await import('../renderer/settings/lib/hotkey.js');
   const ev = (code, mods = {}) => ({ code, key: 'Ы', ...mods });
-  // Русская раскладка и Option на macOS: key бесполезен, code честный.
+  // A Russian layout and Option on macOS: the key is useless, the code is honest.
   assert.strictEqual(keyFromEvent(ev('KeyS', { ctrlKey: true, shiftKey: true })), 'Control+Shift+S');
   assert.strictEqual(keyFromEvent(ev('Digit1', { shiftKey: true, ctrlKey: true })), 'Control+Shift+1');
   assert.strictEqual(keyFromEvent(ev('KeyS', { altKey: true, metaKey: true })), 'Alt+Command+S');
@@ -547,13 +549,13 @@ test('keyFromEvent строит клавишу из event.code, а не из eve
   assert.strictEqual(keyFromEvent(ev('Backquote', { ctrlKey: true })), 'Control+`');
   assert.strictEqual(keyFromEvent(ev('NumpadAdd', { ctrlKey: true })), 'Control+numadd');
   assert.strictEqual(keyFromEvent(ev('Numpad7', { ctrlKey: true })), 'Control+num7');
-  // Сам модификатор и неизвестный код игнорируются.
+  // A lone modifier and an unknown code are ignored.
   assert.strictEqual(keyFromEvent(ev('ShiftLeft', { shiftKey: true })), null);
   assert.strictEqual(keyFromEvent(ev('F25', { ctrlKey: true })), null);
   assert.strictEqual(keyFromEvent(ev('IntlBackslash', { ctrlKey: true })), null);
 });
 
-/** Запрос с телом, которое перехватывает тест. */
+/** A request with a body that the test intercepts. */
 async function captureBody(file, opts) {
   let body = null;
   const prev = upload.__setRequestForTests(async (url, o) => {
@@ -568,23 +570,24 @@ async function captureBody(file, opts) {
   return body && body.toString('latin1');
 }
 
-test('имя файла в multipart проходит safeName: кавычка и CRLF не ломают тело', async () => {
+test('the file name in multipart passes through safeName: a quote and CRLF do not break the body', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-name-'));
-  // Имя с кавычкой и переводом строки недопустимо в файловой системе Windows:
-  // такой файл там просто не создаётся, и проверка падала бы не из-за кода.
+  // A name with a quote and a line break is invalid in the Windows filesystem:
+  // such a file simply is not created there, and the check would fail not
+  // because of the code.
   const file = path.join(dir, process.platform === 'win32' ? 'ab c.png' : 'a"b\r\nc.png');
   fs.writeFileSync(file, Buffer.alloc(16, 0x41));
   try {
     const body = await captureBody(file, { host: 'own', own: { base_url: 'https://x.test', write_key: 'k'.repeat(20) } });
     const line = /Content-Disposition: form-data; name="file"; filename="([^\r\n]*)"\r\n/.exec(body);
-    assert.ok(line, 'заголовок части цельный, без лишних кавычек и CRLF');
+    assert.ok(line, 'the part header is whole, without extra quotes and CRLF');
     assert.match(line[1], /^[A-Za-z0-9._-]+$/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('не-JSON ответ своего сервера и хостинга не даёт сырой SyntaxError', async () => {
+test('a non-JSON answer from the own server and from a host does not give a raw SyntaxError', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-json-'));
   const file = path.join(dir, 'a.png');
   fs.writeFileSync(file, Buffer.alloc(16, 0x41));
@@ -609,7 +612,7 @@ test('не-JSON ответ своего сервера и хостинга не 
   }
 });
 
-test('publish на папку даёт человеческую ошибку, а не EISDIR', async () => {
+test('publish on a directory gives a human error, not EISDIR', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-dir-'));
   try {
     await assert.rejects(upload.publish(dir), (e) =>
@@ -619,9 +622,10 @@ test('publish на папку даёт человеческую ошибку, а
   }
 });
 
-test('предел запроса растёт с размером тела', async () => {
-  // Базовый предел 300 мс, ответ льётся 800 мс без пауз дольше 100 мс, а тело в
-  // 600 КБ добавляет 3 с. Раньше общий таймер рвал такой запрос на 300 мс.
+test('the request limit grows with the size of the body', async () => {
+  // The base limit is 300 ms, the answer streams for 800 ms without pauses
+  // longer than 100 ms, and the body of 600 KB adds 3 s. Before, the total
+  // timer broke such a request at 300 ms.
   const srv = http.createServer((req, res) => {
     req.resume();
     req.on('end', () => {
@@ -639,25 +643,25 @@ test('предел запроса растёт с размером тела', as
     const res = await upload.request(url, { method: 'POST', body: Buffer.alloc(600 * 1024), timeout: 300 });
     assert.strictEqual(res.body.length, 8);
     await assert.rejects(upload.request(url, { timeout: 300 }),
-      /./, 'запрос без тела остаётся под базовым пределом');
+      /./, 'a request without a body stays under the base limit');
   } finally {
     srv.closeAllConnections?.();
     await new Promise((r) => srv.close(r));
   }
 });
 
-test('причина поломки настроек переводится при вызове, а не при чтении', () => {
+test('the reason of the settings breakage is translated on the call, not on the read', () => {
   const { setLang } = require('../src/i18n.js');
   withStore((load, dir) => {
     fs.writeFileSync(path.join(dir, 'settings.json'), '{oops');
     const store = load();
     setLang('ru');
     try {
-      store.getSettings(); // при старте чтение идёт до setLang
+      store.getSettings(); // at startup the read goes before setLang
       const ru = store.brokenReason();
       setLang('en');
       const en = store.brokenReason();
-      assert.notStrictEqual(ru, en, 'после смены языка текст меняется');
+      assert.notStrictEqual(ru, en, 'after the language change the text changes');
       assert.ok(en.includes(t('store.broken')), en);
       assert.ok(!/[а-я]/i.test(en), 'английский баннер без русского: ' + en);
     } finally {
@@ -666,7 +670,7 @@ test('причина поломки настроек переводится пр
   });
 });
 
-test('launchAtLogin: по умолчанию выключен, принимает только boolean', () => {
+test('launchAtLogin: off by default, accepts only boolean', () => {
   withStore((load) => {
     const store = load();
     assert.strictEqual(store.DEFAULTS.launchAtLogin, false);
@@ -675,7 +679,7 @@ test('launchAtLogin: по умолчанию выключен, принимае�
   });
 });
 
-test('сервер превращает исполняемые типы в .txt с типом text/plain', async () => {
+test('the server turns executable types into .txt with the type text/plain', async () => {
   for (const n of ['a.html', 'a.HTM', 'a.xhtml', 'a.svg', 'a.js', 'a.mjs']) {
     assert.match(server.safeName(n), /\.txt$/, n);
   }
@@ -711,13 +715,13 @@ test('сервер превращает исполняемые типы в .txt 
 
 
 // ---------------------------------------------------------------------------
-// Запись видео, потоковая загрузка, приём больших файлов
+// Video recording, streaming upload, receiving big files
 // ---------------------------------------------------------------------------
 
-test('файл больше порога уходит потоком, а не целиком в память', async () => {
+test('a file over the threshold goes as a stream, not entirely into memory', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-stream-'));
   const file = path.join(dir, 'record.webm');
-  // Файл больше порога потоковой отправки: тело должно уйти кусками с диска.
+  // The file is over the streaming threshold: the body must go in chunks from the disk.
   const big = Buffer.alloc(9 * 1024 * 1024, 0x42);
   fs.writeFileSync(file, big);
 
@@ -729,17 +733,17 @@ test('файл больше порога уходит потоком, а не ц
   try {
     await upload.uploadTo({ name: 'h', url: 'https://h.test/u', fields: {}, fileField: 'f' }, file)
       .catch(() => {});
-    assert.ok(seen, 'большой файл пошёл потоковым запросом');
-    assert.ok(seen.head.length > 0, 'голова multipart приложена отдельно');
-    assert.ok(seen.tail.length > 0, 'хвост multipart приложен отдельно');
-    assert.strictEqual(seen.filePath, file, 'файл передан путём, а не содержимым');
+    assert.ok(seen, 'the big file went out as a streaming request');
+    assert.ok(seen.head.length > 0, 'the multipart head is attached separately');
+    assert.ok(seen.tail.length > 0, 'the multipart tail is attached separately');
+    assert.strictEqual(seen.filePath, file, 'the file was passed by path, not by content');
   } finally {
     upload.__restoreRequestStreamForTests(prev);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('маленький файл по-прежнему уходит одним куском', async () => {
+test('a small file still goes out in one piece', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-small-'));
   const file = path.join(dir, 'shot.png');
   fs.writeFileSync(file, Buffer.alloc(1024, 0x41));
@@ -749,14 +753,14 @@ test('маленький файл по-прежнему уходит одним 
     return { status: 201, headers: {}, body: Buffer.from('{}') };
   });
   const prev = upload.__setRequestForTests(async (url, o) => {
-    assert.ok(o.body, 'тело собрано в памяти');
+    assert.ok(o.body, 'the body is assembled in memory');
     assert.ok(o.headers['Content-Length'] > 0);
     return { status: 200, headers: {}, body: Buffer.from('https://h.test/x') };
   });
   try {
     const url = await upload.uploadTo({ name: 'h', url: 'https://h.test/u', fields: {}, fileField: 'f' }, file);
     assert.strictEqual(url, 'https://h.test/x');
-    assert.ok(!streamCalled, 'маленький файл не пошёл потоком');
+    assert.ok(!streamCalled, 'the small file did not go as a stream');
   } finally {
     upload.__restoreRequestForTests(prev);
     upload.__restoreRequestStreamForTests(prevStream);
@@ -764,23 +768,23 @@ test('маленький файл по-прежнему уходит одним 
   }
 });
 
-test('разметка экранов складывает мониторы в один холст', async () => {
+test('the screen layout folds the monitors into one canvas', async () => {
   const rec = require('../src/recorder.js');
   const layout = rec.layoutFor([
     { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 },
     { id: 2, bounds: { x: 1920, y: -200, width: 2560, height: 1440 }, scaleFactor: 1 },
   ]);
   assert.strictEqual(layout.canvas.width, 4480);
-  // Верх холста — это верх самого верхнего экрана: второй монитор выше
-  // первого, и его верх отрицателен относительно первого, но на холсте он
-  // лежит в нуле.
+  // The top of the canvas is the top of the topmost screen: the second monitor
+  // is above the first, and its top is negative relative to the first, but on
+  // the canvas it lies at zero.
   assert.strictEqual(layout.canvas.height, 1440);
   assert.strictEqual(layout.displays[1].top, 0);
-  // Первый монитор ниже: он сдвинут вниз на разницу высот.
+  // The first monitor is lower: it is shifted down by the difference of heights.
   assert.strictEqual(layout.displays[0].top, 200);
 });
 
-test('сервер принимает большой файл потоком и кладёт его на диск целиком', async () => {
+test('the server accepts a big file as a stream and puts it on the disk whole', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-big-'));
   const serverDir = path.join(dir, 'media');
   const configPath = path.join(dir, 'config.json');
@@ -820,7 +824,7 @@ test('сервер принимает большой файл потоком и 
     const meta = await res.json();
     assert.strictEqual(meta.size, payload.length);
     const onDisk = fs.readFileSync(path.join(serverDir, meta.id, meta.name));
-    assert.ok(onDisk.equals(payload), 'файл на диске совпадает с отправленным');
+    assert.ok(onDisk.equals(payload), 'the file on the disk matches the one sent');
   } finally {
     await new Promise((res) => server.close(res));
     if (prevConfig === undefined) delete process.env.PUUUSH_CONFIG;
@@ -830,21 +834,21 @@ test('сервер принимает большой файл потоком и 
 });
 
 
-test('три хоткея не могут совпасть: запись не займёт чужую комбинацию', async () => {
+test('three hotkeys cannot match: the recording will not take over somebody else\'s combination', async () => {
   const store = require('../src/store.js');
   const before = store.getSettings();
-  assert.ok(before.recordHotkey, 'у записи есть свой хоткей по умолчанию');
+  assert.ok(before.recordHotkey, 'the recording has its own default hotkey');
   assert.notStrictEqual(before.recordHotkey, before.hotkey);
   assert.notStrictEqual(before.recordHotkey, before.imageHotkey);
-  // Попытка сделать запись такой же, как снимок, отвергается.
+  // An attempt to make the recording the same as the screenshot is rejected.
   assert.throws(() => store.setSettings({ recordHotkey: before.hotkey }), /hotkeys/);
   assert.throws(() => store.setSettings({ hotkey: before.recordHotkey }), /hotkeys/);
-  // На диске осталась прежняя комбинация: отказ ничего не портит.
+  // The previous combination is left on the disk: a refusal spoils nothing.
   assert.strictEqual(store.getSettings().hotkey, before.hotkey);
 });
 
 
-test('последний кусок записи не отбрасывается после команды стоп', async () => {
+test('the last piece of the recording is not dropped after the stop command', async () => {
   const { Recorder } = require('../src/recorder.js');
   const chunks = [];
   const out = {
@@ -854,12 +858,12 @@ test('последний кусок записи не отбрасывается
   };
   const fake = { state: 'stopping', out, flush: Promise.resolve(), written: 0 };
   const accepted = await Recorder.prototype.writeChunk.call(fake, Uint8Array.from([1, 2, 3]));
-  assert.strictEqual(accepted, true, 'кусок после stop() должен приниматься');
+  assert.strictEqual(accepted, true, 'a chunk after stop() must be accepted');
   assert.deepStrictEqual(chunks, [Buffer.from([1, 2, 3])]);
   assert.strictEqual(fake.written, 3);
 });
 
-test('локальная ссылка отдаёт файл, пока приложение открыто', async () => {
+test('the local link serves the file while the app is open', async () => {
   const { LocalServer } = require('../src/local-server.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-local-'));
   const file = path.join(dir, 'shot.png');
@@ -868,18 +872,18 @@ test('локальная ссылка отдаёт файл, пока прило
   try {
     await srv.listen();
     const link = srv.add(file);
-    assert.ok(link && link.url.startsWith('http://127.0.0.1:'), 'локальная ссылка есть');
+    assert.ok(link && link.url.startsWith('http://127.0.0.1:'), 'the local link exists');
     const res = await fetch(link.url);
     assert.strictEqual(res.status, 200);
     assert.strictEqual(await res.text(), 'привет, файл');
-    // Имя файла в заголовке: без него браузер сохранил бы файл как «download».
+    // The file name in the header: without it the browser would save the file as "download".
     assert.match(String(res.headers.get('content-disposition') || ''), /filename\*=UTF-8''/);
-    // Range нужен записи встречи, иначе браузер не даёт перемотать видео.
+    // Range is needed by a meeting recording, otherwise the browser does not let you rewind the video.
     const partial = await fetch(link.url, { headers: { Range: 'bytes=0-5' } });
-    assert.strictEqual(partial.status, 206, 'локальная ссылка отвечает на Range');
+    assert.strictEqual(partial.status, 206, 'the local link answers Range');
     assert.strictEqual(await partial.text(), 'при');
     assert.strictEqual(partial.headers.get('content-range'), 'bytes 0-5/22');
-    // Файл убрали из папки — ссылка честно говорит, что его больше нет.
+    // The file was removed from the folder — the link honestly says it is gone.
     fs.unlinkSync(file);
     const gone = await fetch(link.url);
     assert.strictEqual(gone.status, 410);
@@ -890,22 +894,22 @@ test('локальная ссылка отдаёт файл, пока прило
 });
 
 
-test('порядок облачных хостингов берётся из замера, незнакомые имена отбрасываются', async () => {
+test('the order of the cloud hosts comes from the measurement, unknown names are dropped', async () => {
   const order = ['uguu', 'nope', 'x0', 'uguu'];
   const list = upload.orderedHosts(order);
-  assert.strictEqual(list[0].name, 'uguu', 'первым идёт самый быстрый');
-  assert.strictEqual(list[1].name, 'x0', 'второй по замеру');
-  assert.strictEqual(new Set(list.map((h) => h.name)).size, list.length, 'без повторов');
-  assert.ok(!list.some((h) => h.name === 'nope'), 'незнакомое имя отброшено');
-  assert.strictEqual(list.length, upload.HOSTS.length, 'все хостинги на месте');
-  // Без замера порядок по умолчанию.
+  assert.strictEqual(list[0].name, 'uguu', 'the fastest goes first');
+  assert.strictEqual(list[1].name, 'x0', 'the second by the measurement');
+  assert.strictEqual(new Set(list.map((h) => h.name)).size, list.length, 'no repeats');
+  assert.ok(!list.some((h) => h.name === 'nope'), 'the unknown name is dropped');
+  assert.strictEqual(list.length, upload.HOSTS.length, 'all the hosts are in place');
+  // Without a measurement the default order.
   assert.deepStrictEqual(
     upload.orderedHosts([]).map((h) => h.name),
     upload.HOSTS.map((h) => h.name)
   );
 });
 
-test('файл больше потолка хостинга не отправляется вслепую', async () => {
+test('a file over the host ceiling is not sent blindly', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-limit-'));
   const file = path.join(dir, 'big.webm');
   fs.writeFileSync(file, Buffer.alloc(4096, 0x41));
@@ -913,7 +917,7 @@ test('файл больше потолка хостинга не отправл�
     { name: 'tiny', url: 'https://tiny.test/u', fields: {}, fileField: 'f', temp: true, max: 1024 },
   ]);
   const prev = upload.__setRequestForTests(async () => {
-    throw new Error('запрос не должен был уйти');
+    throw new Error('the request must not have gone out');
   });
   try {
     await assert.rejects(
@@ -928,29 +932,29 @@ test('файл больше потолка хостинга не отправл�
 });
 
 
-test('выбор экрана записи сохраняется, старый boolean мигрирует', () => {
+test('the recording screen choice is kept, the old boolean migrates', () => {
   withStore((load, dir) => {
     let store = load();
-    assert.strictEqual(store.getSettings().recordScreen, 'cursor', 'по умолчанию — экран под курсором');
+    assert.strictEqual(store.getSettings().recordScreen, 'cursor', 'by default the screen under the cursor');
     store.setSettings({ recordScreen: '12345', recordAllScreens: false });
     store = load();
-    assert.strictEqual(store.getSettings().recordScreen, '12345', 'id экрана читается обратно');
+    assert.strictEqual(store.getSettings().recordScreen, '12345', 'the screen id is read back');
 
-    // Настройки предыдущей версии не должны потерять режим «все экраны».
+    // The settings of the previous version must not lose the "all screens" mode.
     fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ recordAllScreens: true }));
     store = load();
-    assert.strictEqual(store.getSettings().recordScreen, 'all', 'старый recordAllScreens превращается в all');
+    assert.strictEqual(store.getSettings().recordScreen, 'all', 'the old recordAllScreens becomes all');
   });
 });
 
-test('порядок хостингов сохраняется и переживает перезапуск', async () => {
+test('the host order is kept and survives a restart', async () => {
   const store = require('../src/store.js');
   const before = store.getSettings().hostOrder;
   try {
     const saved = store.setSettings({ hostOrder: ['uguu', 'x0'] });
     assert.deepStrictEqual(saved.hostOrder, ['uguu', 'x0']);
-    assert.deepStrictEqual(store.getSettings().hostOrder, ['uguu', 'x0'], 'порядок читается обратно');
-    // Мусор в массиве не проходит: иначе порядок сломается на первом чтении.
+    assert.deepStrictEqual(store.getSettings().hostOrder, ['uguu', 'x0'], 'the order is read back');
+    // Rubbish in the array does not pass: otherwise the order breaks on the first read.
     assert.throws(() => store.setSettings({ hostOrder: ['uguu', 5] }), /hostOrder/);
   } finally {
     store.setSettings({ hostOrder: before });
@@ -958,13 +962,13 @@ test('порядок хостингов сохраняется и пережив
 });
 
 // ---------------------------------------------------------------------------
-// Секреты лежат в файле зашифрованными
+// The secrets lie in the file encrypted
 // ---------------------------------------------------------------------------
 
-test('ключи записи не попадают в settings.json открытым текстом', () => {
+test('the write keys do not get into settings.json in plain text', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-enc-'));
   const real = Module._load;
-  // Заглушка шифрования: обратимое преобразование, видно что именно ушло на диск.
+  // The encryption stub: a reversible transformation, it is visible what exactly went to the disk.
   const safeStorage = {
     isEncryptionAvailable: () => true,
     encryptString: (v) => Buffer.from(v.split('').reverse().join('')),
@@ -980,7 +984,7 @@ test('ключи записи не попадают в settings.json откры�
     const store = require(p);
     store.setSettings({ own: { base_url: 'https://a.example', write_key: 'sekret-key' } });
     const onDisk = fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
-    assert.ok(!onDisk.includes('sekret-key'), 'ключ не должен лежать открытым текстом');
+    assert.ok(!onDisk.includes('sekret-key'), 'the key must not lie in plain text');
     assert.equal(store.getSettings().own.write_key, 'sekret-key');
   } finally {
     Module._load = real;

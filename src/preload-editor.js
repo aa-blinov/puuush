@@ -1,10 +1,11 @@
 'use strict';
 /**
- * Мост окна редактора снимка.
+ * The bridge of the screenshot editor window.
  *
- * Окно получает картинку и язык, а отдаёт готовый PNG и выбранное действие.
- * Ни ключей, ни загрузки, ни чтения диска у него нет: редактор рисует на
- * холсте, а что делать с результатом, решает главный процесс.
+ * The window receives a picture and a language, and gives back a finished PNG
+ * and the chosen action. It has no keys, no upload and no disk access: the
+ * editor draws on a canvas, and the main process decides what to do with the
+ * result.
  */
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -12,7 +13,7 @@ contextBridge.exposeInMainWorld('puuushEditor', {
   onInit(cb) {
     ipcRenderer.on('puuush:editor-init', (_e, payload) => cb(payload));
   },
-  // action: send | copy | cancel. png — data:image/png;base64 для send и copy.
+  // action: send | copy | cancel. png — data:image/png;base64 for send and copy.
   finish(action, png) {
     ipcRenderer.send('puuush:editor-done', { action, png: png || null });
   },

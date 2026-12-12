@@ -1,11 +1,11 @@
 'use strict';
 /**
- * Проверка настоящего главного процесса: занятая комбинация и запрет
- * навигации окна.
+ * A check of the real main process: a taken combination and a ban on the
+ * navigation of the window.
  *
- * Грузится настоящий src/main.js со своим store и своим IPC. «Занято другим
- * приложением» изображается подменой globalShortcut.register: чужого
- * держателя клавиши на тестовом дисплее нет.
+ * The real src/main.js is loaded with its own store and its own IPC. "Taken by
+ * another application" is imitated by substituting globalShortcut.register:
+ * there is no foreign holder of the key on the test display.
  *
  *     npm run test:electron
  */
@@ -18,30 +18,32 @@ const SRC = path.join(__dirname, '..', '..', 'src');
 const results = [];
 const step = (ok, name, note) => {
   results.push(ok);
-  console.log(`  ${ok ? 'ОК  ' : 'ПРОВАЛ'} ${name}${note ? ': ' + note : ''}`);
+  console.log(`  ${ok ? 'OK  ' : 'FAIL'} ${name}${note ? ': ' + note : ''}`);
 };
 process.on('unhandledRejection', (e) => {
-  console.error('  ПРОВАЛ необработанная ошибка: ' + (e && e.message ? e.message : e));
+  console.error('  FAIL unhandled error: ' + (e && e.message ? e.message : e));
   process.exit(1);
 });
 setTimeout(() => {
-  console.error('  ПРОВАЛ: проверка не уложилась в две минуты');
+  console.error('  FAIL: the check did not fit into two minutes');
   process.exit(1);
 }, 120000).unref?.();
 
 const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-hotkey-'));
 app.setPath('userData', ud);
-// Настоящий main.js: он сам ставит IPC, трей и хоткеи после готовности.
+// The real main.js: it sets the IPC, the tray and the hotkeys itself after
+// the readiness.
 const main = require(path.join(SRC, 'main.js'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 app.whenReady().then(async () => {
   await sleep(1500);
-  // Занятая комбинация: приложение отказывается её занимать.
-  // Занятая комбинация. Раньше здесь стояло 'Control+Alt+Q', и на части
-  // машин она оказывалась свободной: подмена register тогда не срабатывала,
-  // и проверка «занятая не занята» падала по чужой причине.
+  // A taken combination: the app refuses to take it.
+  // A taken combination. Before there was 'Control+Alt+Q' here, and on some
+  // machines it turned out to be free: the substitution of register did not
+  // work then, and the check "a taken one is not taken" failed for a foreign
+  // reason.
   const BUSY = 'Control+Alt+Q';
   const taken = new Set([BUSY]);
   const realRegister = globalShortcut.register.bind(globalShortcut);
@@ -55,13 +57,14 @@ app.whenReady().then(async () => {
   await win.loadFile(path.join(SRC, 'renderer', 'settings.html'));
   const call = (code) => win.webContents.executeJavaScript(code, true);
 
-  // Комбинации для проверки берутся те, что свободны на этой машине.
+  // The combinations for the check are the ones that are free on this machine.
   //
-  // Раньше проверка требовала, чтобы сочетания по умолчанию были заняты
-  // приложением, а на машине, где их держит другая программа, проверка
-  // падала: «исходный хоткей занят» оказывалось правдой, но по чужой
-  // причине, и дальше всё рассыпалось. Теперь сочетания назначаются
-  // настройками, и проверка не зависит от того, что запущено на столе.
+  // Before the check required the default combinations to be taken by the
+  // application, and on a machine where another program holds them the check
+  // failed: "the original hotkey is taken" turned out to be true, but for a
+  // foreign reason, and everything fell apart after that. Now the combinations
+  // are assigned by the settings, and the check does not depend on what runs
+  // on the desktop.
   const free = (acc) => {
     const ok = globalShortcut.register(acc, () => {});
     if (ok) globalShortcut.unregister(acc);
@@ -78,7 +81,7 @@ app.whenReady().then(async () => {
   const second = pickFree('Control+Alt+2');
   const third = pickFree('Control+Alt+3');
   if (!first || !second || !third) {
-    console.log('  ПРОВАЛ: на этой машине не нашлось трёх свободных сочетаний');
+    console.log('  FAIL: no three free combinations were found on this machine');
     app.exit(1);
     return;
   }
@@ -89,31 +92,31 @@ app.whenReady().then(async () => {
   await sleep(600);
 
   const before = await call(`window.puuush.getSettings()`);
-  step(globalShortcut.isRegistered(before.hotkey), 'исходный хоткей занят', before.hotkey);
-  step(globalShortcut.isRegistered(before.imageHotkey), 'вторая комбинация занята', before.imageHotkey);
-  step(globalShortcut.isRegistered(before.recordHotkey), 'третья комбинация занята', before.recordHotkey);
+  step(globalShortcut.isRegistered(before.hotkey), 'the original hotkey is taken', before.hotkey);
+  step(globalShortcut.isRegistered(before.imageHotkey), 'the second combination is taken', before.imageHotkey);
+  step(globalShortcut.isRegistered(before.recordHotkey), 'the third combination is taken', before.recordHotkey);
 
   const r = await call(`window.puuush.saveSettings({ hotkey: ${JSON.stringify(BUSY)} })`);
-  step(r.hotkeyApplied === false, 'ответ: hotkeyApplied false', String(r.hotkeyApplied));
-  step(globalShortcut.isRegistered(before.hotkey), 'прежняя комбинация на месте после отказа', '');
-  step(r.hotkey === before.hotkey, 'ответ несёт откатанное значение', r.hotkey);
+  step(r.hotkeyApplied === false, 'the answer: hotkeyApplied false', String(r.hotkeyApplied));
+  step(globalShortcut.isRegistered(before.hotkey), 'the previous combination is in place after the refusal', '');
+  step(r.hotkey === before.hotkey, 'the answer carries the rolled back value', r.hotkey);
   const disk = JSON.parse(fs.readFileSync(path.join(ud, 'settings.json'), 'utf8'));
-  step(disk.hotkey === before.hotkey, 'на диске прежняя комбинация', disk.hotkey);
-  step(globalShortcut.isRegistered(before.hotkey), 'прежняя комбинация снова занята', '');
-  step(globalShortcut.isRegistered(before.imageHotkey), 'вторая комбинация не потеряна', '');
-  step(!globalShortcut.isRegistered(BUSY), 'занятая не числится зарегистрированной', '');
+  step(disk.hotkey === before.hotkey, 'the previous combination is on the disk', disk.hotkey);
+  step(globalShortcut.isRegistered(before.hotkey), 'the previous combination is taken again', '');
+  step(globalShortcut.isRegistered(before.imageHotkey), 'the second combination is not lost', '');
+  step(!globalShortcut.isRegistered(BUSY), 'the taken one is not counted as registered', '');
 
-  // Свободная комбинация сохраняется как раньше.
+  // A free combination is saved as before.
   const ok = await call(`window.puuush.saveSettings({ hotkey: 'Control+Alt+W' })`);
   step(ok.hotkeyApplied === true && ok.hotkey === 'Control+Alt+W' && globalShortcut.isRegistered('Control+Alt+W'),
-    'свободная комбинация применяется', '');
+    'a free combination is applied', '');
 
-  // Окно настроек не уходит на брошенный в него файл.
-  // Окно открывается по требованию человека, и в тесте его надо открыть
-  // самому: раньше проверка искала его среди чужих окон и не находила,
-  // потому что трей-приложение его само не открывает.
-  // Окно настроек открывает сам главный процесс: только у него стоит
-  // защита от навигации, и проверять надо именно её.
+  // The settings window does not go to a file thrown into it.
+  // The window opens at the request of the person, and in the test it must be
+  // opened by hand: before, the check looked for it among the foreign windows
+  // and did not find it, because a tray app does not open it by itself.
+  // The settings window is opened by the main process itself: only it has the
+  // navigation protection, and that is what must be checked.
   const settings = main.openSettings();
   await sleep(600);
   const w = settings;
@@ -121,12 +124,12 @@ app.whenReady().then(async () => {
     const href = w.webContents.getURL();
     await w.webContents.executeJavaScript(`location.href = 'file://${os.tmpdir()}/'`).catch(() => {});
     await sleep(800);
-    step(w.webContents.getURL() === href, 'навигация окна настроек запрещена', w.webContents.getURL());
+    step(w.webContents.getURL() === href, 'the navigation of the settings window is forbidden', w.webContents.getURL());
   }
 
   win.destroy();
-  try { fs.rmSync(ud, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (e) { /* уберёт система */ }
+  try { fs.rmSync(ud, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (e) { /* the system will remove it */ }
   const failed = results.filter((x) => !x).length;
-  console.log(failed ? `  провалено: ${failed}` : '  все проверки пройдены');
+  console.log(failed ? `  failed: ${failed}` : '  all checks passed');
   app.exit(failed ? 1 : 0);
 });

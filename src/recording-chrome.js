@@ -1,18 +1,19 @@
 'use strict';
 /**
- * Рамка и панель управления записью.
+ * The recording frame and the control panel.
  *
- * Раньше запись была невидимой: человек нажимал хоткей и не знал ни того,
- * что она пошла, ни того, какой экран пишется, ни как её остановить без
- * хоткея. Здесь два окна, которые это исправляют.
+ * The recording used to be invisible: the user pressed the hotkey and knew
+ * neither whether it had started, nor which screen was being recorded, nor
+ * how to stop it without the hotkey. Here are two windows that fix that.
  *
- * Рамка — тонкая красная рамка по краю записываемого экрана. Она не берёт
- * мышь (клик уходит в приложение под ней) и не попадает в саму запись:
- * setContentProtection прячет окно от захвата экрана, но оставляет его
- * видимым на мониторе.
+ * The frame is a thin red border along the edge of the recorded screen. It
+ * does not take the mouse (a click goes to the app underneath it) and does
+ * not end up in the recording itself: setContentProtection hides the window
+ * from the screen capture, but leaves it visible on the monitor.
  *
- * Панель — маленькая плашка с таймером, паузой и остановкой. Её видно поверх
- * окон, она не воровает фокус при появлении и тоже не попадает в запись.
+ * The panel is a small plate with a timer, a pause and a stop. It is visible
+ * over the windows, it does not steal the focus when it appears, and it also
+ * does not end up in the recording.
  */
 
 const path = require('node:path');
@@ -21,16 +22,17 @@ const { BrowserWindow, screen, ipcMain } = require('electron');
 const FRAME_FILE = path.join(__dirname, 'renderer', 'rec-frame.html');
 const PANEL_FILE = path.join(__dirname, 'renderer', 'rec-panel.html');
 
-/** Размер панели: под две кнопки и таймер. */
+/** The size of the panel: for two buttons and a timer. */
 const PANEL_WIDTH = 212;
 const PANEL_HEIGHT = 52;
 
 class RecordingChrome {
   constructor({ onAction = () => {}, lang = 'en' } = {}) {
     this.onAction = onAction;
-    // Язык приходит из главного процесса и уезжает в оба окна вместе с
-    // состоянием: читать его через sendSync здесь нельзя, у этих окон нет
-    // обработчика канала, и ответ приходил бы пустым.
+    // The language comes from the main process and goes into both windows
+    // together with the state: reading it through sendSync here does not
+    // work, these windows have no channel handler, and the answer would
+    // come back empty.
     this.lang = lang;
     this.listener = null;
     this.frames = [];
@@ -40,19 +42,22 @@ class RecordingChrome {
   }
 
   /**
-   * Показать рамку на каждом записываемом экране и панель на первом из них.
+   * Show the frame on every recorded screen and the panel on the first of
+   * them.
    *
-   * Экраны приходят в тех же координатах, что и у системы: рамка должна
-   * стоять ровно по краю монитора.
+   * The screens come in the same coordinates as the system's: the frame has
+   * to stand exactly along the edge of the monitor.
    */
   show(rects) {
     this.hide();
-    // Кнопки панели приходят сюда же: модуль сам держит канал, пока
-    // запись идёт, и снимает его вместе с окнами.
+    // The buttons of the panel come here too: the module holds the channel
+    // itself while the recording runs, and removes it together with the
+    // windows.
     this.listener = (_e, name) => this.action(name);
     ipcMain.on('puuush:chrome-action', this.listener);
-    // Раньше сюда приходили экраны, теперь — прямоугольники: при записи
-    // области рамка стоит вокруг области, а не вокруг всего монитора.
+    // The screens used to come here, now — rectangles: when recording a
+    // region the frame stands around the region, not around the whole
+    // monitor.
     const boxes = rects.map((r) => (r && r.bounds ? r.bounds : r));
     for (const box of boxes) {
       const win = this.createFrame(box);
@@ -77,7 +82,7 @@ class RecordingChrome {
       fullscreenable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      // Окно не должно забирать фокус у того, что человек делает.
+      // The window must not take the focus away from what the user is doing.
       focusable: false,
       show: false,
       backgroundColor: '#00000000',
@@ -90,22 +95,23 @@ class RecordingChrome {
     });
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    // Окно без рамки и без изменения размера Windows подрезает по рабочей
-    // области: снизу не хватало высоты панели задач, и нижняя граница рамки
-    // оказывалась выше края экрана. Размер ставим явно, а признак
-    // «не изменяется» возвращаем сразу после этого.
+    // A frameless, non-resizable window is cut by Windows to the work area:
+    // the taskbar height was missing at the bottom, and the lower edge of
+    // the frame ended up above the edge of the screen. We set the size
+    // explicitly and put the "not resizable" flag back right after that.
     try {
       win.setResizable(true);
       win.setBounds(box);
       win.setResizable(false);
     } catch (e) {
-      /* система не дала выставить точные границы, рамка останется как есть */
+      /* the system did not allow exact bounds, the frame stays as it is */
     }
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    // Клик по рамке уходит в приложение под ней: рамка показывает, а не мешает.
+    // A click on the frame goes to the app underneath it: the frame shows,
+    // it does not get in the way.
     win.setIgnoreMouseEvents(true);
-    // Рамка не должна попасть в собственную запись.
+    // The frame must not end up in its own recording.
     this.protect(win);
     win.loadFile(FRAME_FILE).catch(() => {});
     win.once('ready-to-show', () => {
@@ -119,10 +125,11 @@ class RecordingChrome {
   createPanel(box) {
     const width = PANEL_WIDTH;
     const height = PANEL_HEIGHT;
-    // Правый нижний угол, а не центр: по центру низа экрана живут контролы
-    // созвонных приложений, и панель их накрывала ровно во время встречи.
-    // Внутри области панель остаётся: у записи региона низ кадра и есть низ
-    // области, и уезжать за её край панель не должна.
+    // The bottom right corner, not the centre: the controls of the calling
+    // apps live in the middle of the bottom of the screen, and the panel
+    // covered them exactly during the meeting. Inside a region the panel
+    // stays: for a region recording the bottom of the frame is the bottom of
+    // the region, and the panel must not run past its edge.
     const x = Math.round(box.x + box.width - width - 12);
     const y = Math.round(box.y + box.height - height - 12);
     const win = new BrowserWindow({
@@ -156,7 +163,8 @@ class RecordingChrome {
     win.loadFile(PANEL_FILE).catch(() => {});
     win.once('ready-to-show', () => {
       if (win.isDestroyed()) return;
-      // showInactive: панель не отбирает фокус у окна, в котором идёт встреча.
+      // showInactive: the panel does not take the focus away from the window
+      // the meeting is in.
       win.showInactive();
       this.sendTo(win, { state: this.state, elapsed: this.elapsed, lang: this.lang });
     });
@@ -164,18 +172,19 @@ class RecordingChrome {
   }
 
   /**
-   * Исключить окно из захвата экрана.
+   * Exclude the window from the screen capture.
    *
-   * На Windows это WDA_EXCLUDEFROMCAPTURE: окно видно на мониторе, но его
-   * нет ни на снимке экрана, ни в записи. На macOS окно исключается из
-   * общего захвата тем же вызовом. Если система вызов не приняла, запись
-   * всё равно идёт: рамка в кадре — косметика, потеря записи — нет.
+   * On Windows this is WDA_EXCLUDEFROMCAPTURE: the window is visible on the
+   * monitor, but it is in neither the screenshot nor the recording. On macOS
+   * the window is excluded from the general capture by the same call. If the
+   * system did not accept the call, the recording still goes on: the frame
+   * in the picture is cosmetics, the loss of the recording is not.
    */
   protect(win) {
     try {
       win.setContentProtection(true);
     } catch (e) {
-      /* старая система или неподдерживаемый вызов */
+      /* an old system or an unsupported call */
     }
   }
 
@@ -185,11 +194,11 @@ class RecordingChrome {
         win.webContents.send('puuush:chrome-state', payload);
       }
     } catch (e) {
-      /* окно уже закрылось */
+      /* the window has already closed */
     }
   }
 
-  /** Состояние и время для обоих окон. */
+  /** The state and the time for both windows. */
   update(state, elapsed = 0) {
     this.state = state;
     this.elapsed = elapsed;
@@ -197,12 +206,12 @@ class RecordingChrome {
     if (this.panel) this.sendTo(this.panel, { state, elapsed, lang: this.lang });
   }
 
-  /** Панель нажала кнопку. */
+  /** The panel pressed a button. */
   action(name) {
     try {
       this.onAction(String(name));
     } catch (e) {
-      /* обработчик упал, панель закрывать не за что */
+      /* the handler crashed, there is no reason to close the panel */
     }
   }
 
@@ -213,12 +222,12 @@ class RecordingChrome {
     }
     for (const win of this.frames) {
       if (win && !win.isDestroyed()) {
-        try { win.destroy(); } catch (e) { /* уже закрыто */ }
+        try { win.destroy(); } catch (e) { /* already closed */ }
       }
     }
     this.frames = [];
     if (this.panel && !this.panel.isDestroyed()) {
-      try { this.panel.destroy(); } catch (e) { /* уже закрыто */ }
+      try { this.panel.destroy(); } catch (e) { /* already closed */ }
     }
     this.panel = null;
   }

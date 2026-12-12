@@ -1,8 +1,9 @@
 /**
- * Стили окна выбора области.
+ * The styles of the region selection window.
  *
- * Окно прозрачное, и тело ему принадлежит целиком: киту здесь достаются
- * шрифт, токены, темы и Notice для ошибки, а не базовый слой.
+ * The window is transparent, and the body belongs to it entirely: the kit
+ * gets the font, the tokens, the themes and the Notice for the error here,
+ * and not the base layer.
  */
 @import '@monos/ui/fonts.css';
 @import '@monos/ui/tokens.css';
@@ -35,8 +36,9 @@ body {
   -webkit-user-drag: none;
 }
 
-/* Затемнение до начала выделения. Мышь сквозь него обязана доходить до
-   подложки: клик по затемнению не доходил, и рамку нельзя было начать. */
+/* The dimming before the selection starts. The mouse has to go through it
+   to the backdrop: a click on the dimming did not get through, and the frame
+   could not be started. */
 .veil {
   position: absolute;
   inset: 0;
@@ -44,7 +46,7 @@ body {
   pointer-events: none;
 }
 
-/* Рамка выделения: тень вокруг неё и есть затемнение. */
+/* The frame of the selection: the shadow around it is the dimming. */
 .cut {
   position: absolute;
   display: block;
@@ -56,7 +58,8 @@ body {
   pointer-events: none;
 }
 
-/* Подпись размера ровно 20 px в высоту: она встаёт над рамкой или под ней. */
+/* The label of the size is exactly 20 px tall: it stands above the frame
+   or under it. */
 .size {
   position: absolute;
   display: block;
@@ -74,7 +77,7 @@ body {
   transform: translateX(-50%);
 }
 
-/* Пилюля подсказки: бумага на бумаге, без тени. */
+/* The hint pill: paper on paper, without a shadow. */
 .hint {
   position: absolute;
   left: 50%;
@@ -91,8 +94,9 @@ body {
   pointer-events: none;
 }
 
-/* Плашка ошибки стоит по центру поверх снимка: вид ей даёт Notice кита,
-   здесь только позиция и мера. */
+/* The error chip stands in the centre over the screenshot: the Notice of
+   the kit gives it its look, here there is only the position and the
+   measure. */
 .err {
   position: absolute;
   left: 50%;

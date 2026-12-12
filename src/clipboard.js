@@ -1,12 +1,13 @@
 'use strict';
 /**
- * Буфер обмена: текст, картинка из буфера и картинка в буфер.
+ * The clipboard: text, the picture out of it and the picture into it.
  *
- * В Electron 44 буфер асинхронный. writeText и readText возвращают промис, и
- * без await читать его нельзя: прежняя проверка сравнивала промис со ссылкой,
- * расходилась всегда и объявляла каждую ссылку непопавшей в буфер. Картинок
- * тоже нет ни clipboard.readImage, ни clipboard.writeImage: картинка читается
- * по MIME-типу, а пишется через ClipboardItem.
+ * In Electron 44 the clipboard is asynchronous. writeText and readText return
+ * a promise, and without await it cannot be read: the old check compared a
+ * promise with a link, always disagreed, and declared every link not to have
+ * got into the clipboard. There are neither clipboard.readImage nor
+ * clipboard.writeImage: a picture is read by its MIME type, and written
+ * through ClipboardItem.
  */
 
 const { clipboard, ClipboardItem, nativeImage } = require('electron');
@@ -14,16 +15,17 @@ const { clipboard, ClipboardItem, nativeImage } = require('electron');
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/bmp'];
 
 /**
- * Кладёт текст и читает его обратно. Возвращает false, если буфер принял
- * другое. Чтение нужно на X11 без менеджера буфера: writeText там проходит
- * без ошибки, а содержимое выделения тут же умирает.
+ * Puts the text and reads it back. Returns false if the clipboard took
+ * something else. The read is needed on X11 without a clipboard manager:
+ * writeText goes through there without an error, and the content of the
+ * selection dies right away.
  */
 async function writeText(text) {
   await clipboard.writeText(text);
   return (await clipboard.readText()) === text;
 }
 
-/** Картинка из буфера или null, если картинки там нет. */
+/** The picture from the clipboard, or null if there is none. */
 async function readImage() {
   const items = await clipboard.read();
   for (const type of IMAGE_TYPES) {
@@ -34,13 +36,13 @@ async function readImage() {
       const img = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer()));
       if (!img.isEmpty()) return img;
     } catch (e) {
-      // формат не поддержан системой, пробуем следующий
+      // the format is not supported by the system, we try the next one
     }
   }
   return null;
 }
 
-/** Кладёт PNG в буфер картинкой. Возвращает false, если буфер её не принял. */
+/** Puts a PNG into the clipboard as a picture. Returns false if the clipboard did not take it. */
 async function writeImage(png) {
   await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
   return clipboard.has('image/png');

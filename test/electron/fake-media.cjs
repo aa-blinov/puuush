@@ -1,11 +1,11 @@
 'use strict';
 /**
- * Микрофон для проверок на машине, где его нет.
+ * A microphone for the checks on a machine that has none.
  *
- * У раннера CI нет ни одного звукового устройства, и getUserMedia отвечает
- * «Requested device not found»: запись падала раньше, чем проверка успевала
- * что-то проверить. Chromium умеет подставлять поддельное устройство; на
- * настоящей машине с микрофоном (переменной CI нет) проверки остаются на нём.
+ * The CI runner has not a single sound device, and getUserMedia answers
+ * "Requested device not found": the recording failed before the check had time
+ * to check anything. Chromium can substitute a fake device; on a real machine
+ * with a microphone (the CI variable is absent) the checks stay on it.
  */
 const { app } = require('electron');
 

@@ -1,16 +1,17 @@
 'use strict';
 /**
- * puuush server — приём файлов от клиента puuush и раздача их по ссылке.
+ * puuush server — receives files from the puuush client and hands out links to them.
  *
- * Раздачу делает Caddy (file_server), этот процесс только принимает загрузки и
- * ведёт учёт. Разделение не случайное: Caddy на этой машине отдаёт файлы
- * всем остальным проектам, и лишний Node в горячем пути только бы замедлял.
+ * The serving is done by Caddy (file_server), this process only accepts uploads
+ * and keeps the ledger. The split is not accidental: Caddy on this machine
+ * serves files for every other project, and an extra Node in the hot path would
+ * only slow it down.
  *
- * Без зависимостей: только node:http. На хосте уже есть Node 22, ставить
- * ничего не нужно, обновляется копированием файла и restart systemd-юнита.
+ * No dependencies: node:http only. The host already has Node 22, nothing needs
+ * to be installed, and an update is a file copy plus a restart of the systemd unit.
  *
- * Ключ передаётся заголовком Authorization, а не в URL. Иначе он попал бы в
- * access-лог Caddy открытым текстом на каждой загрузке.
+ * The key travels in the Authorization header, not in the URL. Otherwise it would
+ * land in the Caddy access log in plain text on every upload.
  */
 
 const http = require('node:http');
@@ -21,7 +22,7 @@ const crypto = require('node:crypto');
 const { URL } = require('node:url');
 
 // ---------------------------------------------------------------------------
-// Конфигурация
+// Configuration
 // ---------------------------------------------------------------------------
 
 function loadConfig() {
@@ -35,24 +36,25 @@ function loadConfig() {
     writeKey: String(raw.write_key || ''),
     publicBase: String(raw.public_base || '').replace(/\/+$/, ''),
     maxBytes: Number(raw.max_bytes || 64 * 1024 * 1024),
-    // Запись встречи весит сотни мегабайт, и общий потолок для картинок её
-    // не пускает. Отдельный потолок для видео: он больше, и в памяти файл
-    // всё равно не лежит — он пишется на диск по мере поступления.
+    // A recording of a meeting weighs hundreds of megabytes, and the overall
+    // cap for pictures does not let it through. A separate cap for video: it is
+    // larger, and the file is not held in memory anyway — it is written to disk
+    // as it arrives.
     maxVideoBytes: Number(raw.max_video_bytes || 4 * 1024 * 1024 * 1024),
-    // Два гигабайта — это две записи встречи. Для личного сервера, который
-    // хранит записи месяц, потолок по объёму должен быть заметно больше.
+    // Two gigabytes is two recordings of a meeting. For a personal server that
+    // keeps recordings for a month, the cap by volume must be noticeably larger.
     maxTotalBytes: Number(raw.max_total_bytes || 20 * 1024 * 1024 * 1024),
     keepDays: Number(raw.keep_days || 30),
     maxFiles: Number(raw.max_files || 5000),
     edgePrefix: String(raw.edge_prefix || EDGE_PREFIX),
   };
-  if (!cfg.writeKey) throw new Error('в конфиге нет write_key');
-  if (!cfg.publicBase) throw new Error('в конфиге нет public_base');
+  if (!cfg.writeKey) throw new Error('no write_key in the config');
+  if (!cfg.publicBase) throw new Error('no public_base in the config');
   return cfg;
 }
 
 // ---------------------------------------------------------------------------
-// Утилиты
+// Utilities
 // ---------------------------------------------------------------------------
 
 const MIME = {
@@ -69,12 +71,12 @@ const MIME = {
 const ACTIVE_EXT = new Set(['html', 'htm', 'xhtml', 'svg', 'js', 'mjs']);
 
 /**
- * Имя файла для ссылки и для диска.
+ * The file name for the link and for the disk.
  *
- * Только латиница: русское имя кодируется в процентах, и часть чатов и
- * загрузчиков такой URL обрезает. Символы вне набора заменяем на дефис,
- * длину режем, а чтобы два разных файла с одинаковым кириллическим именем
- * не слились в один — дописываем хвост хеша.
+ * Latin only: a Russian name is percent-encoded, and part of the chats and
+ * uploaders cut such a URL short. Characters outside the set are replaced with
+ * a dash, the length is cut, and so that two different files with the same
+ * Cyrillic name do not merge into one, a hash tail is appended.
  */
 function safeName(raw, fallback = 'file.bin') {
   const ext = (path.extname(raw || '') || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
@@ -85,8 +87,8 @@ function safeName(raw, fallback = 'file.bin') {
   stem = stem.slice(0, 48) || 'file';
   const tail = crypto.createHash('sha1').update(String(raw || stem)).digest('hex').slice(0, 6);
   let cleanExt = ext.replace(/^\./, '').slice(0, 8);
-  // Caddy отдаёт файлы с того же origin, что и домен сервера: .html или .svg
-  // по ссылке стали бы исполняемой страницей на этом домене.
+  // Caddy serves files from the same origin as the server domain: a .html or .svg
+  // behind a link would become an executable page on that domain.
   if (ACTIVE_EXT.has(cleanExt)) cleanExt = 'txt';
   return cleanExt ? `${stem}-${tail}.${cleanExt}` : `${stem}-${tail}`;
 }
@@ -95,13 +97,13 @@ function mimeFor(name) {
   return MIME[path.extname(name).toLowerCase()] || 'application/octet-stream';
 }
 
-/** Сравнение секретов без утечки времени по длине и по содержимому. */
+/** Comparing secrets without leaking time through the length or the contents. */
 function secretEquals(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
   const ba = Buffer.from(a);
   const bb = Buffer.from(b);
-  // Сравниваем хеши фиксированной длины: иначе timingSafeEqual падает на
-  // разной длине, и сама длина становится наблюдаемым сигналом.
+  // We compare hashes of a fixed length: otherwise timingSafeEqual throws on a
+  // different length, and the length itself becomes an observable signal.
   const ha = crypto.createHash('sha256').update(ba).digest();
   const hb = crypto.createHash('sha256').update(bb).digest();
   return crypto.timingSafeEqual(ha, hb);
@@ -121,43 +123,45 @@ function json(res, status, obj) {
 const started = Date.now();
 
 function log(req, status, ms, extra = '') {
-  // Секретов тут нет по построению: ключ приходит заголовком и не пишется.
+  // There are no secrets here by construction: the key comes as a header and is
+  // not written down.
   process.stdout.write(
     `${new Date().toISOString()} ${req.method} ${req.url} ${status} ${ms}ms${extra ? ' ' + extra : ''}\n`
   );
 }
 
 // ---------------------------------------------------------------------------
-// Разбор multipart/form-data
+// Parsing multipart/form-data
 // ---------------------------------------------------------------------------
 
 /**
- * Достаёт один файл из multipart, разобранного из буфера целиком.
+ * Takes one file out of a multipart parsed from the buffer as a whole.
  *
- * Потоковый разбор не нужен: скриншоты маленькие, а лимит тела всё равно
- * держится в памяти. Зато границы нельзя потерять на границе чанков.
+ * A streaming parser is not needed: screenshots are small, and the body limit
+ * is held in memory anyway. But a boundary must not be lost at a chunk edge.
  */
 /**
- * Следующая граница начиная с позиции from.
+ * The next boundary starting at the position from.
  *
- * Разделитель ищется только там, где он стоит в начале строки. Иначе файл,
- * внутри которого случилась строка вида «--граница», обрезался бы по этому
- * совпадению: наивный indexOf находит подстроку в данных и объявляет конец
- * части. У бинарного файла такое совпадение вполне возможно.
+ * The delimiter is looked for only where it sits at the start of a line.
+ * Otherwise a file that happens to contain a line like "--boundary" would be
+ * cut at that match: a naive indexOf finds the substring in the data and
+ * declares the end of the part. Such a match is entirely possible in a binary
+ * file.
  */
 function findBoundary(buf, delim, from) {
   const atLineStart = (pos) => pos === 0 || (buf[pos - 2] === 0x0d && buf[pos - 1] === 0x0a);
   for (let pos = buf.indexOf(delim, from); pos !== -1; pos = buf.indexOf(delim, pos + 1)) {
     if (!atLineStart(pos)) continue;
-    // Проверяем и окончание разделителя, а не только начало строки. Строка
-    // «--граница-дополнительно» внутри файла границей не является: раньше она
-    // ею считалась, и файл молча обрезался по ней.
+    // We check the end of the delimiter too, not only the start of the line. A
+    // line like "--boundary-extra" inside a file is not a boundary: earlier it
+    // was counted as one, and the file was silently cut at it.
     const after = buf[pos + delim.length];
-    // обычная граница: «--граница» + перевод строки или конец буфера
+    // ordinary boundary: "--boundary" + a newline or the end of the buffer
     if (after === 0x0d || after === 0x0a || pos + delim.length >= buf.length) return pos;
     if (after === 0x2d && buf[pos + delim.length + 1] === 0x2d) {
-      // закрывающая граница: «--граница--», то есть ровно два дефиса после
-      // имени, и дальше перевод строки или конец буфера
+      // closing boundary: "--boundary--", that is exactly two dashes after the
+      // name, and then a newline or the end of the buffer
       const end2 = buf[pos + delim.length + 2];
       if (end2 === 0x0d || end2 === 0x0a || pos + delim.length + 2 >= buf.length) return pos;
     }
@@ -174,7 +178,7 @@ function parseMultipart(buf, boundary) {
   pos += delim.length;
 
   for (;;) {
-    // «--» сразу после границы означает конец всего тела.
+    // "--" right after the boundary means the end of the whole body.
     if (buf[pos] === 0x2d && buf[pos + 1] === 0x2d) break;
     if (buf[pos] === 0x0d) pos += 2;
 
@@ -185,7 +189,7 @@ function parseMultipart(buf, boundary) {
 
     const next = findBoundary(buf, delim, bodyStart);
     let bodyEnd = next === -1 ? buf.length : next;
-    // У найденной границы два байта \r\n принадлежат разделителю, не файлу.
+    // The two \r\n bytes of a found boundary belong to the delimiter, not the file.
     if (bodyEnd >= 2 && buf[bodyEnd - 2] === 0x0d && buf[bodyEnd - 1] === 0x0a) bodyEnd -= 2;
 
     const nameMatch = /name="([^"]*)"/i.exec(header);
@@ -204,23 +208,24 @@ function parseMultipart(buf, boundary) {
 }
 
 // ---------------------------------------------------------------------------
-// Хранилище
+// Storage
 // ---------------------------------------------------------------------------
 
 /**
- * /srv/media/<24симв>/<файл>. Рядом meta.json — для учёта.
+ * /srv/media/<24 chars>/<file>. Next to it lies meta.json — for the ledger.
  *
- * Без шардирования по подкаталогам сознательно: Caddy раздаёт файл по
- * `handle_path /f/*` без единого регулярного выражения, а лимит в 5000
- * файлов ext4 переваривает без проблем. Шардинг стоил бы regex-правила в
- * общем конфиге Caddy — того самого, который обслуживает ещё шесть проектов.
+ * No sharding into subdirectories on purpose: Caddy serves the file with
+ * `handle_path /f/*` without a single regular expression, and the limit of
+ * 5000 files is chewed up by ext4 without trouble. Sharding would have cost
+ * regex rules in the shared Caddy config — the very one that serves six other
+ * projects.
  */
 function idDir(root, id) {
   return path.join(root, id);
 }
 
 function newId() {
-  return crypto.randomBytes(12).toString('hex'); // 96 бит энтропии
+  return crypto.randomBytes(12).toString('hex'); // 96 bits of entropy
 }
 
 async function writeUpload(cfg, rawName, data, extra = {}) {
@@ -237,44 +242,46 @@ async function writeUpload(cfg, rawName, data, extra = {}) {
     sha256: crypto.createHash('sha256').update(data).digest('hex'),
     created: new Date().toISOString(),
     url: `${cfg.publicBase}/f/${id}/${encodeURIComponent(name)}`,
-    // Ссылка своего сервера не вечна: уборщик режет по возрасту и квоте.
-    // Раньше клиент подписывал её как постоянную, и человек рассчитывал на
-    // сохранность того, что исчезнет через месяц.
+    // A link to your own server is not eternal: the sweeper cuts by age and
+    // by quota. Earlier the client signed it as a permanent one, and people
+    // counted on keeping something that was going to disappear in a month.
     expires_at: new Date(Date.now() + cfg.keepDays * 86400e3).toISOString(),
     ...extra,
   };
-  // .txt всегда text/plain: заявленный клиентом text/html не должен выжить.
+  // .txt is always text/plain: a text/html declared by the client must not
+  // survive.
   if (path.extname(name) === '.txt') meta.mime = mimeFor(name);
 
-  // Временный файл лежит в целевом каталоге, а не в общем tmp: rename
-  // атомарен только внутри одного устройства, а при попытке перенести файл
-  // из отдельного tmp-каталога сервис под systemd получал EXDEV даже при
-  // одинаковом dev в df. Своего каталога для временных файлов теперь нет.
+  // The temporary file lives in the target directory, not in a shared tmp:
+  // rename is atomic only inside one device, and trying to move a file from a
+  // separate tmp directory made the systemd service get EXDEV even with the
+  // same dev in df. There is no separate directory for temporary files now.
   const final = path.join(dir, name);
   const tmp = path.join(dir, `.${name}.part`);
   try {
     const fh = await fsp.open(tmp, 'w');
     try {
       await fh.writeFile(data);
-      await fh.sync(); // не отдавать файл, пока он не на диске
+      await fh.sync(); // do not hand out the file before it is on the disk
     } finally {
       await fh.close();
     }
     await fsp.rename(tmp, final);
 
-    // Метаданные пишутся внутри той же операции. Раньше запись была после
-    // блока очистки: кончись место на meta.json, сервер отвечал 500, клиент
-    // уходил к другому хостингу, а файл уже лежал в публичном каталоге без
-    // метаданных, и удалить его через API было нечем.
+    // The metadata is written inside the same operation. Earlier the write
+    // came after the cleanup block: if the disk ran out on meta.json, the
+    // server answered 500, the client went to another host, and the file was
+    // already lying in the public directory without metadata, with nothing to
+    // delete it through the API.
     const metaTmp = path.join(dir, '.meta.json.part');
     await fsp.writeFile(metaTmp, JSON.stringify(meta, null, 2));
     await fsp.rename(metaTmp, path.join(dir, 'meta.json'));
   } catch (e) {
-    // Не оставляем после себя огрызок: кончился диск или кончились права.
-    // Иначе мусор копится до следующей уборки и ест то самое место,
-    // которого и не хватило.
+    // We leave no scrap behind: the disk ran out or the rights ran out.
+    // Otherwise the rubbish piles up until the next sweep and eats the very
+    // space that was not enough.
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
-    const err = new Error('не удалось сохранить файл на сервере');
+    const err = new Error('could not save the file on the server');
     err.cause = e;
     throw err;
   }
@@ -299,9 +306,9 @@ async function removeUpload(cfg, id) {
 }
 
 /**
- * Перечисление загруженных файлов: всё, что лежит в корне в подкаталогах.
- * Плоские файлы, оставшиеся от прежней схемы, игнорируются — они не наши,
- * и уборка их не должна трогать.
+ * Listing of the uploaded files: everything that lies in the root in
+ * subdirectories. Flat files left over from the old scheme are ignored — they
+ * are not ours, and the sweep must not touch them.
  */
 async function listUploads(cfg) {
   const out = [];
@@ -319,16 +326,16 @@ async function listUploads(cfg) {
 }
 
 /**
- * Уборка: сперва то, что старше keepDays, затем лишнее по размеру и числу
- * файлов. Отсортировано по времени, удаляется с конца — свежее переживает
- * старый при нехватке места.
+ * The sweep: first what is older than keepDays, then the excess by size and by
+ * number of files. Sorted by time, deleted from the end — the fresh survives
+ * the old when there is not enough room.
  */
 async function sweep(cfg) {
   const files = await listUploads(cfg);
-  // Сортировка обязательна. listUploads отдаёт файлы в порядке readdir,
-  // то есть как вышло, и без неё уборка при переполнении квоты сносила
-  // произвольные файлы, включая только что загруженный. Ссылка, которую
-  // положили в буфер, после этого переставала работать.
+  // The sorting is mandatory. listUploads returns the files in readdir order,
+  // that is, as they came out, and without it the sweep on a quota overflow
+  // took out arbitrary files, including one just uploaded. A link that had
+  // been put in the buffer stopped working after that.
   files.sort((a, b) => a.mtime - b.mtime);
   let bytes = files.reduce((a, f) => a + f.size, 0);
 
@@ -343,10 +350,10 @@ async function sweep(cfg) {
       dropped++;
     }
   }
-  // Из files.length уже вычтены те, что помечены deadDirs выше. Если этого
-  // не сделать, при 100 файлах, из которых 90 просрочены, и maxFiles = 50
-  // превышение считалось как 50, и уборщик сносил все оставшиеся свежие
-  // файлы, хотя квота давно освободилась.
+  // Those marked deadDirs above have already been subtracted from files.length.
+  // Without this, with 100 files of which 90 are expired and maxFiles = 50,
+  // the overflow was counted as 50, and the sweeper took out all the
+  // remaining fresh files, although the quota had long since been freed.
   let over = Math.max(0, (files.length - deadDirs.size) - cfg.maxFiles);
   let overBytes = Math.max(0, bytes - cfg.maxTotalBytes);
   for (const f of files) {
@@ -369,7 +376,7 @@ async function usage(cfg) {
 }
 
 // ---------------------------------------------------------------------------
-// Тело запроса с лимитом
+// Request body with a limit
 // ---------------------------------------------------------------------------
 
 function readBody(req, limit) {
@@ -379,13 +386,14 @@ function readBody(req, limit) {
     let over = false;
     let done = false;
     const finish = (fn, arg) => { if (!done) { done = true; fn(arg); } };
-    const tooLarge = () => Object.assign(new Error('файл больше лимита'), { code: 413, tooLarge: true });
+    const tooLarge = () => Object.assign(new Error('file is over the limit'), { code: 413, tooLarge: true });
     req.on('data', (c) => {
       total += c.length;
-      // Лишнее тело дочитываем без буферизации: ответ 413 уходит только после
-      // конца запроса. Иначе сервер закрывал бы сокет с недочитанным телом,
-      // и клиент получал сброс вместо ответа (macOS, Windows). Потолок
-      // четыре лимита: дальше рвём соединение, это уже злоупотребление.
+      // The extra body is read out without buffering: the 413 answer goes
+      // only after the end of the request. Otherwise the server would close
+      // the socket with an unread body, and the client got a reset instead of
+      // an answer (macOS, Windows). The cap is four times the limit: past
+      // that we tear the connection down, that is already abuse.
       if (total > limit * 4) {
         finish(reject, tooLarge());
         req.destroy();
@@ -400,58 +408,61 @@ function readBody(req, limit) {
 }
 
 /**
- * Потоковый разбор multipart: файл пишется на диск, а не держится в памяти.
+ * Streaming multipart parser: the file is written to the disk, not held in
+ * memory.
  *
- * Запись встречи весит сотни мегабайт. Прежний разбор читал всё тело в
- * память, и две копии файла (буфер и файл на диске) на сервере означали бы
- * лишнюю память под каждой загрузкой. Здесь тело читается кусками, и на диск
- * уходит только содержимое файловой части.
+ * A recording of a meeting weighs hundreds of megabytes. The old parser read
+ * the whole body into memory, and two copies of the file (the buffer and the
+ * file on the disk) on the server would mean extra memory for every upload.
+ * Here the body is read in chunks, and only the contents of the file part go
+ * to the disk.
  *
- * Разбор границ сделан так же, как в parseMultipart: граница считается
- * границей только в начале строки, и строка «--граница» внутри файла не
- * обрывает файл.
+ * The boundary parsing is done the same way as in parseMultipart: a boundary
+ * counts as a boundary only at the start of a line, and a line "--boundary"
+ * inside a file does not cut the file.
  */
 function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = Infinity) {
   return new Promise((resolve, reject) => {
     const delim = Buffer.from(`--${boundary}`);
     const stream = fs.createWriteStream(destPath);
-    // Фазы разбора: head — читаем заголовок очередной части, file — пишем
-    // её содержимое, skip — часть без файла (обычное поле формы).
+    // Parsing phases: head — we read the header of the next part, file — we
+    // write its contents, skip — a part without a file (a plain form field).
     let phase = 'head';
     let pending = Buffer.alloc(0);
     let written = 0;
     let done = false;
     let filename = null;
     let fileSeen = false;
-    // Потолок становится известен, когда разобран заголовок части: там имя
-    // файла. До этого момента пишем с самым просторным потолком, а проверяем
-    // по настоящему сразу после.
-    // Пока имя файла неизвестно, берём самый просторный потолок и проверяем
-    // по-настоящему сразу после разбора заголовка части.
+    // The cap becomes known when the part header is parsed: that is where the
+    // file name is. Before that moment we write with the roomiest cap, and we
+    // check for real right after.
+    // While the file name is unknown, we take the roomiest cap and check for
+    // real right after the part header is parsed.
     let limit = typeof limitFor === 'function' ? initialLimit : (limitFor || Infinity);
 
     const fail = (e) => {
       if (done) return;
       done = true;
       stream.destroy();
-      try { fs.unlinkSync(destPath); } catch (e2) { /* файла могло не быть */ }
+      try { fs.unlinkSync(destPath); } catch (e2) { /* the file might not have been */ }
       reject(e);
     };
     const tooLarge = () => Object.assign(
-      new Error('файл больше лимита'),
+      new Error('file is over the limit'),
       { code: 413, tooLarge: true, limit }
     );
 
-    // Запись в файл.
+    // Writing to the file.
     //
-    // stream.write возвращает false, когда внутренний буфер переполнен: это не
-    // ошибка, а сигнал «подожди». Прежде здесь это значение трактовалось как
-    // отказ, и разбор прекращался: большой файл (запись встречи) писался
-    // кусками по 64 килобайта, и второй-третий кусок уже давал false, после
-    // чего граница больше не искалась и запрос висел до бесконечности.
+    // stream.write returns false when the internal buffer is full: that is not
+    // an error, but a "wait" signal. Earlier this value was treated as a
+    // failure, and the parsing stopped: a big file (a recording of a meeting)
+    // was written in chunks of 64 kilobytes, and the second or third chunk
+    // already gave false, after which the boundary was no longer searched
+    // for and the request hung forever.
     //
-    // Теперь при переполнении запрос просто приостанавливается, и данные
-    // продолжают приходить после освобождения места.
+    // Now on an overflow the request is simply paused, and the data keeps
+    // coming after the room is freed.
     const write = (buf) => {
       if (!buf.length) return true;
       written += buf.length;
@@ -471,13 +482,14 @@ function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = 
     const finishOk = () => {
       if (done) return;
       done = true;
-      // Файл закрывается до ответа: пока он не дописан, читатель по ссылке
-      // получил бы обрезанный файл.
+      // The file is closed before the answer: while it is not finished, a
+      // reader by the link would get a truncated file.
       stream.end(() => resolve({ filename, size: written, seen: fileSeen }));
     };
 
-    // Ищет границу только в начале строки: внутри файла такая строка
-    // встречается вполне возможно, и наивный поиск обрезал бы файл по ней.
+    // Looks for the boundary only at the start of a line: inside a file such
+    // a line occurs quite possibly, and a naive search would cut the file at
+    // it.
     const findBoundary = (buf, from) => {
       const atLineStart = (pos) => pos === 0 || (buf[pos - 2] === 0x0d && buf[pos - 1] === 0x0a);
       for (let pos = buf.indexOf(delim, from); pos !== -1; pos = buf.indexOf(delim, pos + 1)) {
@@ -500,9 +512,9 @@ function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = 
         if (phase === 'head') {
           const headerEnd = pending.indexOf('\r\n\r\n');
           if (headerEnd === -1) {
-            // Заголовок части ещё не весь: ждём следующий кусок. Потолок на
-            // размер заголовка есть, иначе клиент мог бы залить память
-            // одним заголовком.
+            // The part header is not complete yet: we wait for the next chunk.
+            // There is a cap on the header size, otherwise the client could
+            // flood the memory with a single header.
             if (pending.length > 64 * 1024) return fail(tooLarge());
             return;
           }
@@ -512,8 +524,8 @@ function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = 
           if (isFile && !fileSeen) {
             filename = fileMatch[1];
             fileSeen = true;
-            // Потолок по настоящему имени: видео записывается дольше и
-            // весит больше, чем снимок.
+            // The cap by the real name: a video is written longer and weighs
+            // more than a screenshot.
             limit = typeof limitFor === 'function' ? limitFor(filename) : limit;
             phase = 'file';
           } else {
@@ -522,12 +534,14 @@ function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = 
           pending = pending.slice(headerEnd + 4);
           continue;
         }
-        // Содержимое части: ищем границу, но держим хвост, который может быть
-        // началом границы и должен попасть в следующий кусок.
+        // The contents of the part: we look for the boundary, but keep the
+        // tail, which may be the start of the boundary and has to go into the
+        // next chunk.
         const at = findBoundary(pending, 0);
         if (at === -1) {
-          // Границы в этом куске нет: оставляем последние delim.length+4 байт
-          // в буфере, они могут оказаться её началом.
+          // There is no boundary in this chunk: we leave the last
+          // delim.length+4 bytes in the buffer, they may turn out to be its
+          // start.
           const keep = Math.min(pending.length, delim.length + 4);
           const out = pending.slice(0, pending.length - keep);
           pending = pending.slice(pending.length - keep);
@@ -535,11 +549,12 @@ function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = 
           return;
         }
         let bodyEnd = at;
-        // Два байта \r\n перед границей принадлежат разделителю, не файлу.
+        // The two \r\n bytes before the boundary belong to the delimiter, not
+        // the file.
         if (bodyEnd >= 2 && pending[bodyEnd - 2] === 0x0d && pending[bodyEnd - 1] === 0x0a) bodyEnd -= 2;
         if (phase === 'file' && !write(pending.slice(0, bodyEnd))) return;
         pending = pending.slice(at + delim.length);
-        // Закрывающая граница («--граница--») означает конец тела.
+        // A closing boundary ("--boundary--") means the end of the body.
         if (pending.length >= 2 && pending[0] === 0x2d && pending[1] === 0x2d) {
           phase = 'done';
           break;
@@ -548,17 +563,19 @@ function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = 
         continue;
       }
       if (phase === 'done') {
-        // Дальше тело читать не нужно: файл уже на диске. Но соединение
-        // надо дочитать, иначе клиент получит сброс вместо ответа.
+        // The body does not need to be read any further: the file is already
+        // on the disk. But the connection has to be read out, otherwise the
+        // client gets a reset instead of an answer.
         req.resume();
         finishOk();
       }
     });
 
     req.on('end', () => {
-      // Тело кончилось, а граница не нашлась: значит, последние байты в буфере
-      // принадлежат файлу, и их надо записать. Без этого файл остался бы
-      // обрезанным, а промис повис бы навсегда.
+      // The body ended, but the boundary was not found: that means the last
+      // bytes in the buffer belong to the file, and they have to be written.
+      // Without that the file would stay truncated, and the promise would hang
+      // forever.
       if (done) return;
       if (phase === 'file') {
         if (!write(pending)) return;
@@ -567,19 +584,19 @@ function parseMultipartToDisk(req, boundary, destPath, limitFor, initialLimit = 
       finishOk();
     });
     req.on('error', (e) => fail(e));
-    req.on('aborted', () => fail(new Error('соединение оборвано')));
+    req.on('aborted', () => fail(new Error('connection aborted')));
   });
 }
 
 // ---------------------------------------------------------------------------
-// Ограничение частоты
+// Rate limiting
 // ---------------------------------------------------------------------------
 
 /**
- * Скользящее окно по каждому адресу. Ключ 256 бит, перебрать его бессмысленно
- * даже без лимита, но поток мусорных запросов на публичный эндпоинт это
- * расходуемые ядра и полоса. Счётчики чистим по ttl, иначе память растёт
- * вместе с числом разных адресов.
+ * A sliding window per address. The key is 256 bits, brute-forcing it is
+ * pointless even without a limit, but a stream of junk requests to the public
+ * endpoint is wasted cores and bandwidth. The counters are cleaned by ttl,
+ * otherwise the memory grows with the number of different addresses.
  */
 function makeLimiter({ windowMs = 60_000, max = 30 } = {}) {
   const hits = new Map();
@@ -609,47 +626,51 @@ function authOk(req, cfg) {
 }
 
 /**
- * Сеть edge: Caddy на этой машине ходит в сервис с адресов 172.40.0.0/24.
- * Только оттуда заголовку X-Real-IP верим. Порт в ufw открыт только для этой
- * сети, так что снаружи до сервиса не достать. Другая раскладка сети задаётся
- * в конфиге: edge_prefix, например "10.0.0.".
+ * The edge network: Caddy on this machine reaches the service from the
+ * addresses of 172.40.0.0/24. The X-Real-IP header is trusted only from
+ * there. The port is open in ufw only for that network, so the service cannot
+ * be reached from outside. A different network layout is set in the config:
+ * edge_prefix, for example "10.0.0.".
  */
 const EDGE_PREFIX = '172.40.0.';
 
 function clientIp(req, edgePrefix = EDGE_PREFIX) {
-  // IPv4 за двойным стеком приходит как ::ffff:172.40.0.7.
+  // IPv4 behind a dual stack arrives as ::ffff:172.40.0.7.
   const remote = (req.socket.remoteAddress || 'unknown').replace(/^::ffff:/, '');
-  // Заголовок ставит прокси. Если соединение пришло не из сети edge, перед нами
-  // прямой клиент, и он волен написать в любой заголовок что угодно: лимит
-  // тогда обходится простой ротацией значения. Поэтому верим заголовки только
-  // рядом с настоящим прокси.
+  // The header is set by the proxy. If the connection did not come from the
+  // edge network, there is a direct client in front of us, and it is free to
+  // write anything into any header: the limit would then be bypassed by a
+  // simple rotation of the value. So we trust the header only next to a real
+  // proxy.
   if (!remote.startsWith(edgePrefix)) return remote;
 
-  // Именно X-Real-IP, а не первый элемент X-Forwarded-For. Caddy дописывает
-  // свой адрес в конец XFF, поэтому клиентский, подделанный, остаётся
-  // первым: читать его означало бы доверять тому, что прислал атакующий.
-  // Сниппет proxy_headers перезаписывает X-Real-IP реальным адресом.
+  // Exactly X-Real-IP, and not the first element of X-Forwarded-For. Caddy
+  // appends its own address to the end of XFF, so the client one, the forged
+  // one, stays first: reading it would mean trusting what the attacker sent.
+  // The proxy_headers snippet overwrites X-Real-IP with the real address.
   const rip = req.headers['x-real-ip'];
   if (typeof rip === 'string' && rip.trim()) return rip.trim();
   return remote;
 }
 
 /**
- * Порог, выше которого файл принимается потоком.
+ * The threshold above which a file is accepted as a stream.
  *
- * Ниже порога разбор простой и целиком в памяти: скриншот занимает там
- * копейки. Выше порога файл пишется на диск по мере поступления, и две копии
- * в памяти не появляются: запись встречи весит сотни мегабайт, и держать
- * столько на сервере в буфере означало бы уронить всю машину.
+ * Below the threshold the parsing is simple and entirely in memory: a
+ * screenshot takes pennies there. Above the threshold the file is written to
+ * the disk as it arrives, and no two copies in memory appear: a recording of a
+ * meeting weighs hundreds of megabytes, and keeping that much in a buffer on
+ * the server would mean bringing the whole machine down.
  */
 const STREAM_THRESHOLD = 8 * 1024 * 1024;
 
 /**
- * Потолок для файла по его расширению.
+ * The cap for a file by its extension.
  *
- * Имя файла лежит в заголовке multipart-части, и заголовок приходит раньше
- * тела: потолок известен до того, как файл начали писать. Видео получает
- * отдельный, больший потолок, всё остальное — общий.
+ * The file name lies in the header of the multipart part, and the header
+ * comes before the body: the cap is known before the file started to be
+ * written. A video gets a separate, larger cap, everything else — the
+ * general one.
  */
 function limitFor(cfg, filename) {
   const name = String(filename || '').toLowerCase();
@@ -658,18 +679,19 @@ function limitFor(cfg, filename) {
 }
 
 /**
- * Приём файла на диск потоком.
+ * Accepting a file to disk as a stream.
  *
- * Сначала файл кладётся во временный файл рядом с целевым, потом
- * переименовывается: переименование атомарно, и читатель по ссылке никогда
- * не увидит наполовину записанный файл.
+ * First the file is put into a temporary file next to the target one, and
+ * then it is renamed: the rename is atomic, and a reader by the link never
+ * sees a half-written file.
  */
 async function writeUploadStreamed(cfg, req, filename, mime, boundary) {
   const id = newId();
   const dir = idDir(cfg.dir, id);
   await fsp.mkdir(dir, { recursive: true });
-  // Имя временного файла не важно: настоящее имя приходит из разбора части,
-  // а по нему уже вычисляется и имя на диске.
+  // The name of the temporary file does not matter: the real name comes from
+  // the parsing of the part, and the name on the disk is already computed
+  // from it.
   const tmp = path.join(dir, '.upload.part');
   try {
     const { size, filename: parsedName } = await parseMultipartToDisk(
@@ -681,8 +703,8 @@ async function writeUploadStreamed(cfg, req, filename, mime, boundary) {
     }
     const name = safeName(parsedName || filename || 'file.bin');
     const final = path.join(dir, name);
-    // Переименование до подсчёта хеша: хеш считается уже по имени файла,
-    // которое получит ссылка, а не по временному имени.
+    // The rename before the hash: the hash is counted by the file name the
+    // link will get, not by the temporary name.
     await fsp.rename(tmp, final);
     const meta = {
       id,
@@ -704,7 +726,7 @@ async function writeUploadStreamed(cfg, req, filename, mime, boundary) {
   }
 }
 
-/** Хеш файла на диске: большой файл целиком в память не влезает. */
+/** The hash of the file on the disk: a big file does not fit in memory. */
 async function hashFile(filePath) {
   const hash = crypto.createHash('sha256');
   const stream = fs.createReadStream(filePath);
@@ -716,22 +738,23 @@ async function handleUpload(req, res, cfg) {
   const ct = req.headers['content-type'] || '';
   const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(ct);
 
-  // Большой multipart идёт потоком: файл ложится на диск по мере поступления.
+  // A big multipart goes as a stream: the file is laid on the disk as it
+  // arrives.
   if (/multipart\/form-data/i.test(ct) && m) {
     const declared = Number(req.headers['content-length'] || 0);
     if (declared > STREAM_THRESHOLD) {
       try {
         const meta = await writeUploadStreamed(cfg, req, null, null, (m[1] || m[2]).trim());
-        if (!meta) return json(res, 400, { error: 'файл пустой' });
+        if (!meta) return json(res, 400, { error: 'the file is empty' });
         return json(res, 201, meta);
       } catch (e) {
-        // Потоковый разбор знает настоящий потолок из имени файла. Общий
-        // обработчик ниже всегда называл бы 64 МБ, даже когда упёрлась
-        // четырёхгигабайтная запись.
+        // The streaming parser knows the real cap from the file name. The
+        // general handler below would always name 64 MB, even when a
+        // four-gigabyte recording ran into the wall.
         if (e.tooLarge) {
           const limit = Number(e.limit) || cfg.maxBytes;
           return json(res, 413, {
-            error: `файл больше лимита ${limit} байт`,
+            error: `the file is over the limit of ${limit} bytes`,
             max_bytes: limit,
           });
         }
@@ -741,7 +764,7 @@ async function handleUpload(req, res, cfg) {
   }
 
   const body = await readBody(req, cfg.maxBytes + 64 * 1024);
-  if (!body.length) return json(res, 400, { error: 'пустое тело запроса' });
+  if (!body.length) return json(res, 400, { error: 'empty request body' });
 
   let data;
   let filename;
@@ -751,19 +774,19 @@ async function handleUpload(req, res, cfg) {
     const parts = parseMultipart(body, (m[1] || m[2]).trim());
     const file = parts.find((p) => p.filename !== null || p.name === 'file') ||
                  parts.find((p) => p.filename !== null);
-    if (!file) return json(res, 400, { error: 'в запросе нет файла' });
+    if (!file) return json(res, 400, { error: 'there is no file in the request' });
     data = file.data;
     filename = file.filename;
   } else {
-    // Сырое тело без multipart: curl --data-binary @файл
+    // A raw body without multipart: curl --data-binary @file
     data = body;
     filename = req.headers['x-filename'] || 'file.bin';
     mime = ct.split(';')[0].trim();
   }
 
-  if (!data.length) return json(res, 400, { error: 'файл пустой' });
+  if (!data.length) return json(res, 400, { error: 'the file is empty' });
   if (data.length > cfg.maxBytes) {
-    return json(res, 413, { error: `файл больше лимита ${cfg.maxBytes} байт` });
+    return json(res, 413, { error: `the file is over the limit of ${cfg.maxBytes} bytes` });
   }
 
   const meta = await writeUpload(cfg, filename, data, { mime: mime || mimeFor(filename) });
@@ -773,24 +796,25 @@ async function handleUpload(req, res, cfg) {
 function createServer(cfg) {
   const limit = makeLimiter({ windowMs: 60_000, max: 30 });
   const server = http.createServer((req, res) => {
-    // Обёртка сделана намеренно. Раньше async-обработчик стоял напрямую, и
-    // любое исключение внутри него, включая URIError от битого процентного
-    // кодирования в пути, убивало процесс целиком: запрос `GET /%E0%A4%A`
-    // ронял сервер, за которым стоит ещё шесть проектов. Отклонённый промис
-    // никто не ловил.
+    // The wrapper is deliberate. Earlier the async handler stood directly, and
+    // any exception inside it, including a URIError from a broken percent
+    // encoding in the path, killed the whole process: the request
+    // `GET /%E0%A4%A` brought down the server, behind which six more
+    // projects stand. Nobody caught the rejected promise.
     handleRequest(req, res, cfg, limit).catch((e) => {
-      process.stderr.write(`обработчик упал: ${e.stack || e}\n`);
+      process.stderr.write(`the handler fell over: ${e.stack || e}\n`);
       if (!res.headersSent) {
-        json(res, 500, { error: 'внутренняя ошибка сервера, подробности в его логе' });
+        json(res, 500, { error: 'internal server error, the details are in its log' });
       } else {
         res.end();
       }
     });
   });
-  // Node по умолчанию рвёт запрос через пять минут. Часовая запись на
-  // домашнем канале идёт дольше, и сервер обрывал бы её на середине, хотя
-  // клиент и потолок файла рассчитаны на два часа. Заголовки при этом
-  // по-прежнему должны прийти за минуту, поэтому headersTimeout не трогаем.
+  // Node by default tears the request down after five minutes. An hour-long
+  // recording on a home channel takes longer, and the server would cut it in
+  // the middle, although the client and the file cap are calculated for two
+  // hours. The headers still have to arrive within a minute, so headersTimeout
+  // is left alone.
   server.requestTimeout = 2 * 60 * 60 * 1000;
   return server;
 }
@@ -801,18 +825,18 @@ async function handleRequest(req, res, cfg, limit) {
 
   let path_;
   try {
-    // decodeURIComponent бросает URIError на неполной последовательности,
-    // например на «/%E0%A4%A». Это плохой запрос, а не сбой сервера.
+    // decodeURIComponent throws a URIError on an incomplete sequence, for
+    // example on "/%E0%A4%A". That is a bad request, not a server failure.
     path_ = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   } catch (e) {
-    return json(res, 400, { error: 'нечитаемый путь запроса' });
+    return json(res, 400, { error: 'unreadable request path' });
   }
 
   try {
-    // Открытый путь — только живость, для мониторинга.
-    // HEAD обрабатывается так же, как GET: мониторинги и балансировщики
-    // ходят именно HEAD, и раньше он уходил в проверку ключа и получал 401
-    // на живом сервисе.
+    // The open path is only liveness, for monitoring.
+    // HEAD is handled the same way as GET: monitoring and load balancers
+    // send exactly HEAD, and earlier it fell into the key check and got a 401
+    // on a live service.
     if ((req.method === 'GET' || req.method === 'HEAD') && path_ === '/v1/health') {
       const body = Buffer.from(JSON.stringify({
         ok: true, uptime: Math.floor((Date.now() - started) / 1000),
@@ -828,27 +852,27 @@ async function handleRequest(req, res, cfg, limit) {
     if (path_.startsWith('/v1/')) {
       const ip = clientIp(req, cfg.edgePrefix);
 
-      // Лимит считаем по каждому неудачному ключу отдельно: нормальный
-      // клиент ошибается редко, а подбор ключа с одного адреса упирается в
-      // стену. Успешные запросы не штрафуем, иначе серия скриншотов за минуту
-      // упрётся в лимит.
+      // The limit is counted separately for each wrong key: a normal client
+      // rarely makes a mistake, and the brute force of a key from one address
+      // runs into a wall. Successful requests are not fined, otherwise a
+      // series of screenshots within a minute would hit the limit.
       if (!authOk(req, cfg)) {
         const { count, over } = limit(ip);
         if (over) {
           return json(res, 429, {
-            error: `слишком много попыток без ключа (${count} за минуту), подожди`,
+            error: `too many attempts without a key (${count} per minute), wait`,
           });
         }
         res.setHeader('WWW-Authenticate', 'Bearer realm="puuush"');
-        return json(res, 401, { error: 'нужен ключ: Authorization: Bearer <write_key>' });
+        return json(res, 401, { error: 'a key is needed: Authorization: Bearer <write_key>' });
       }
 
       if (req.method === 'POST' && path_ === '/v1/uploads') {
         return await handleUpload(req, res, cfg);
       }
-      // Проверка «сервер вообще живой и ключ подходит» без записи файла.
-      // Нужна окну настроек: иначе неверный ключ обнаруживается только тем,
-      // что скриншот ушёл наружу.
+      // A check that "the server is alive and the key fits" without writing a
+      // file. It is needed in the settings window: otherwise a wrong key is
+      // noticed only by the screenshot having gone outside.
       if ((req.method === 'GET' || req.method === 'POST') && path_ === '/v1/ping') {
         const u = await usage(cfg);
         return json(res, 200, {
@@ -876,29 +900,31 @@ async function handleRequest(req, res, cfg, limit) {
       const del = /^\/v1\/uploads\/([0-9a-f]{24})$/.exec(path_);
       if (del && req.method === 'GET') {
         const meta = await readMeta(cfg, del[1]);
-        return meta ? json(res, 200, meta) : json(res, 404, { error: 'не найдено' });
+        return meta ? json(res, 200, meta) : json(res, 404, { error: 'not found' });
       }
       if (del && req.method === 'DELETE') {
         const ok = await removeUpload(cfg, del[1]);
         return ok ? json(res, 200, { deleted: del[1] })
-                  : json(res, 404, { error: 'не найдено' });
+                  : json(res, 404, { error: 'not found' });
       }
-      return json(res, 404, { error: 'нет такого метода' });
+      return json(res, 404, { error: 'there is no such method' });
     }
 
-    return json(res, 404, { error: 'файлы раздаёт веб-сервер, здесь только /v1/' });
+    return json(res, 404, { error: 'the files are served by the web server, here only /v1/' });
   } catch (e) {
     if (e.tooLarge || e.code === 413) {
-      // Тело к этому моменту уже дочитано (см. readBody), поэтому обычный ответ.
+      // The body has already been read by this point (see readBody), so an
+      // ordinary answer is enough.
       return json(res, 413, {
-        error: `файл больше лимита ${cfg.maxBytes} байт`,
+        error: `the file is over the limit of ${cfg.maxBytes} bytes`,
         max_bytes: cfg.maxBytes,
       });
     }
-    // Наружу нейтральный текст: сырое сообщение Node уносит в клиент
-    // абсолютный путь файловой системы и намекает на раскладку каталогов.
-    process.stderr.write(`внутренняя ошибка: ${e.stack || e}\n`);
-    return json(res, 500, { error: 'внутренняя ошибка сервера, подробности в его логе' });
+    // Outwards a neutral text: the raw message of Node carries the absolute
+    // path of the file system into the client and hints at the layout of the
+    // directories.
+    process.stderr.write(`internal error: ${e.stack || e}\n`);
+    return json(res, 500, { error: 'internal server error, the details are in its log' });
   }
 }
 
@@ -910,33 +936,34 @@ async function main() {
 
   const server = createServer(cfg);
   server.listen(cfg.port, cfg.host, () => {
-    process.stdout.write(`puuush-server слушает ${cfg.host}:${cfg.port}, файлы в ${cfg.dir}\n`);
+    process.stdout.write(`puuush-server is listening on ${cfg.host}:${cfg.port}, the files are in ${cfg.dir}\n`);
   });
 
   const tick = async () => {
     try {
       const r = await sweep(cfg);
-      if (r.dropped) process.stdout.write(`уборка: удалено ${r.dropped}\n`);
+      if (r.dropped) process.stdout.write(`sweep: removed ${r.dropped}\n`);
     } catch (e) {
-      process.stdout.write(`уборка не удалась: ${e.message}\n`);
+      process.stdout.write(`the sweep failed: ${e.message}\n`);
     }
   };
   tick();
   setInterval(tick, 15 * 60 * 1000).unref();
 }
 
-// При запуске как сервиса поднимаемся и слушаем. При require из тестов
-// ничего не стартует, а наружу отдаются конструктор и чтение конфига: иначе
-// тесту пришлось бы вырезать этот файл по кускам.
+// When started as a service we come up and listen. On a require from the
+// tests nothing starts, and the constructor and the reading of the config are
+// handed out: otherwise the test would have to cut this file into pieces.
 if (require.main === module) {
   main().catch((e) => {
-    process.stderr.write(`не стартовал: ${e.stack || e}\n`);
+    process.stderr.write(`did not start: ${e.stack || e}\n`);
     process.exit(1);
   });
 } else {
   module.exports = {
     createServer, loadConfig, secretEquals, parseMultipart, safeName,
-    // Наружу для тестов: уборку и перечисление файлов иначе нечем проверить.
+    // Outwards for the tests: the sweep and the listing of the files cannot
+    // be checked otherwise.
     sweep, listUploads, writeUpload, readMeta, clientIp,
   };
 }

@@ -1,17 +1,17 @@
  'use strict';
 /**
- * Локальная раздача свежих файлов.
+ * Local serving of fresh files.
  *
- * Ссылка на свой сервер уходит в интернет и живёт по расписанию уборщика.
- * Файл, который человек только что снял, нужен ему сейчас, и ждать минуту
- * ради первых байт не хочется.
+ * The link to our own server goes out to the internet and lives as long as
+ * the cleanup schedule allows. A file the person has just taken is needed
+ * right now, and waiting a minute for the first bytes is not wanted.
  *
- * Поэтому рядом с приложением живёт маленький сервер: он отдаёт последние
- * файлы из папки снимков по короткому адресу вида http://127.0.0.1:PORT/f/ID.
- * Адрес живёт, пока открыто приложение, и отдаёт только то, что приложение
- * само положило в папку.
+ * So a small server lives next to the app: it gives the latest files from
+ * the shots folder under a short address like http://127.0.0.1:PORT/f/ID.
+ * The address lives as long as the app is open, and it serves only what the
+ * app itself put into the folder.
  *
- * Никаких зависимостей: node:http и ничего больше, как и в настоящем сервере.
+ * No dependencies: node:http and nothing else, same as in the real server.
  */
 
 const http = require('node:http');
@@ -33,26 +33,26 @@ function mimeFor(name) {
 }
 
 /**
- * Раздача файлов из папки.
+ * Serving files from the folder.
  *
- * Имена файлов на диске не годятся в URL: кириллица, пробелы и кавычки
- * требуют экранирования, а человек получит ссылку с процентами. Поэтому
- * каждому файлу выдаётся короткий идентификатор, а он живёт в памяти и
- * умирает вместе с приложением.
+ * The file names on disk are no good in a URL: Cyrillic, spaces and quotes
+ * need escaping, and the person would get a link with percent signs. So
+ * every file gets a short identifier, and it lives in memory and dies with
+ * the app.
  */
 class LocalServer {
   constructor({ dir, maxFiles = 50 } = {}) {
     this.dir = dir;
     this.port = 0;
     this.server = null;
-    // Раздача живёт в памяти, и без потолка она росла бы весь день: каждый
-    // снимок добавляет запись. Старые вытесняются: ссылка на них и так
-    // живёт только пока открыто приложение.
+    // The serving lives in memory, and without a ceiling it would grow all
+    // day: every screenshot adds an entry. The old ones are pushed out: the
+    // link to them lives only as long as the app is open anyway.
     this.maxFiles = maxFiles;
     this.files = new Map(); // id -> { path, name, mime, size }
   }
 
-  /** Кладёт файл в раздачу и отдаёт ссылку. */
+  /** Puts a file into the serving and gives the link back. */
   add(filePath) {
     let st;
     try {
@@ -76,7 +76,7 @@ class LocalServer {
     return { id, url: `http://127.0.0.1:${this.port}/f/${id}` };
   }
 
-  /** Убирает файл из раздачи: он удалён с диска или уехал на сервер. */
+  /** Takes a file out of the serving: it was deleted from the disk or went to the server. */
   remove(id) {
     this.files.delete(id);
   }
@@ -98,7 +98,7 @@ class LocalServer {
     try {
       await new Promise((resolve) => server.close(resolve));
     } catch (e) {
-      // Сервер мог уже закрыться вместе с приложением.
+      // The server may have closed together with the app.
     }
     this.files.clear();
   }
@@ -126,9 +126,10 @@ class LocalServer {
       res.end('gone');
       return;
     }
-    // Range нужен записи встречи: без него браузер не даёт перемотать
-    // видео и скачивает гигабайт заново, чтобы открыть середину. Caddy на
-    // своём сервере Range умеет, и локальная ссылка не должна быть хуже.
+    // Range is needed for a meeting recording: without it the browser will
+    // not let you seek in the video and downloads a gigabyte again just to
+    // open the middle. Caddy on our own server knows Range, and the local
+    // link must not be worse.
     const range = String(req.headers.range || '');
     let start = 0;
     let end = st.size - 1;
@@ -147,7 +148,7 @@ class LocalServer {
         start = Number(m[1]);
         if (m[2]) end = Number(m[2]);
       } else {
-        // bytes=-500: последние 500 байт.
+        // bytes=-500: the last 500 bytes.
         const tail = Number(m[2]);
         start = Math.max(0, st.size - tail);
       }
@@ -169,8 +170,9 @@ class LocalServer {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Accept-Ranges': 'bytes',
-      // Имя в заголовке: без него браузер сохранит файл под безымянным
-      // «download», и человек не найдёт его в папке загрузок.
+      // The name in the header: without it the browser saves the file under
+      // a nameless "download", and the person will not find it in the
+      // downloads folder.
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(entry.name)}`,
     };
     if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`;

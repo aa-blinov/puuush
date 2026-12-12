@@ -1,9 +1,10 @@
 /**
- * Растеризует иконки из assets/*.svg в PNG, ICO и ICNS.
+ * Rasterizes the icons from assets/*.svg into PNG, ICO and ICNS.
  *
- * Источник правды — SVG. PNG рисуются через canvas в скрытом окне Electron:
- * прозрачность сохраняется, а результат не зависит от композитора системы.
- * ICO и ICNS собираются здесь же, из тех же PNG.
+ * The source of truth is the SVG. The PNGs are drawn through a canvas in a
+ * hidden Electron window: the transparency is kept, and the result does not
+ * depend on the compositor of the system. The ICO and the ICNS are assembled
+ * right here, from the same PNGs.
  *
  *     npm run icons
  */
@@ -13,7 +14,7 @@ const { app, BrowserWindow } = require('electron');
 
 const ASSETS = path.join(__dirname, '..', 'assets');
 
-// Какие размеры нужны каждому выходу. Порядок совпадает с прежним генератором.
+// Which sizes each output needs. The order matches the earlier generator.
 const APP_SIZES = [1024, 512, 256, 128, 64, 48, 32];
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const ICNS_MAP = [
@@ -58,7 +59,7 @@ function icns(images) {
   return Buffer.concat([head, body]);
 }
 
-/** Возвращает { size: Buffer(PNG) } для каждого размера из svg-файла. */
+/** Returns { size: Buffer(PNG) } for every size from the svg file. */
 async function rasterize(win, svgFile, sizes) {
   const svg64 = fs.readFileSync(svgFile).toString('base64');
   const html = `<body style="margin:0;background:transparent">
@@ -114,13 +115,14 @@ app.whenReady().then(async () => {
     write('icon.ico', ico(ICO_SIZES.map((size) => ({ size, png: big[size] }))));
     write('icon.icns', icns(ICNS_MAP.map(([type, size]) => ({ type, png: big[size] }))));
 
-    // Трей: цветной знак на 32 px и шаблонный чёрный на 44 px для macOS.
+    // The tray: a colored sign at 32 px and a black template at 44 px for
+    // macOS.
     const tray = await rasterize(win, path.join(ASSETS, 'icon.svg'), [32]);
     write('tray.png', tray[32]);
     const template = await rasterize(win, path.join(ASSETS, 'trayTemplate.svg'), [44]);
     write('trayTemplate.png', template[44]);
   } catch (e) {
-    console.error('иконки не собрались:', e.message);
+    console.error('the icons did not come together:', e.message);
     app.exit(1);
     return;
   } finally {

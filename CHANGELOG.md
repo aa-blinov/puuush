@@ -1,428 +1,491 @@
-# История изменений
+# Changelog
 
-## Не выпущено
+## Unreleased
 
-- Настройки: разделы идут по порядку работы (горячая клавиша, запись,
-  куда загружать, проверка загрузки, поведение, язык), заголовки разделов
-  и подписи полей выровнены по левому краю, заголовки без капслока.
-- Редактор снимков: после выбора области открывается окно с карандашом,
-  маркером, линией, стрелкой, рамкой, овалом, текстом, номерами шагов,
-  мозаикой поверх секретов и обрезкой. Есть отмена и возврат, перенос меток,
-  масштаб и клавиши на каждый инструмент. Enter отправляет, Ctrl+C кладёт
-  картинку в буфер, Esc отбрасывает снимок. Отключается в настройках.
-- Ключ записи своего сервера и ключи S3 лежат в `settings.json`
-  зашифрованными средствами ОС (DPAPI, Keychain, libsecret); где шифрования
-  нет, остаётся прежний открытый текст. Старые файлы шифруются при первом
-  сохранении.
-- ESLint (`npm run lint`) входит в `npm run check`; оформление окон вынесено из `main.js` в `window-chrome.js`.
-- Проверка записи в приложении снова проходит: на первом запуске окно настроек уже открыто, и она ждала событие, которое не приходит; ожидания рамки и плеера приведены к текущему дизайну.
-- Новая проверка `shoot-editor-check`: хоткей, выбор области, редактор, загрузка на свой сервер, отмена и режим без редактора.
-- CI гоняет сборку, проверки и тесты ещё и на Windows и macOS.
+- Settings: the sections now follow the order of work (hotkey, recording,
+  where to upload, upload check, behaviour, language), the section headings and
+  field labels are aligned to the left, and the headings are not in caps.
+- Screenshot editor: after picking a region a window opens with a pen, a
+  highlighter, a line, an arrow, a rectangle, an ellipse, text, numbered steps,
+  a mosaic over secrets and a crop. There is undo and redo, moving the marks,
+  zoom, and a key for every tool. Enter sends, Ctrl+C puts the picture in the
+  clipboard, Esc discards the shot. It can be turned off in the settings.
+- The own server's write key and the S3 keys are kept in `settings.json`
+  encrypted with the facilities of the OS (DPAPI, Keychain, libsecret); where
+  there is no encryption, the previous plain text stays. Old files are
+  encrypted on the first save.
+- ESLint (`npm run lint`) is part of `npm run check`; the window chrome moved
+  out of `main.js` into `window-chrome.js`.
+- The in-app recording check passes again: on the first run the settings
+  window was already open, and it waited for an event that never comes; the
+  frame and the player waits were brought in line with the current design.
+- New check `shoot-editor-check`: hotkey, region pick, editor, upload to the
+  own server, cancel, and the mode without the editor.
+- CI runs the build, the checks and the tests on Windows and macOS as well.
 
 ## 1.9.0
 
-- Интерфейс собран на актуальном monos-ui 3.5.3 (был 1.3.1): тема следует за
-  системой через `data-mode="system"` без своего скрипта, шрифт — Medeo Mono
-  из кита вместо своих файлов JetBrains, заголовок окон — тёмный оверлей
-  в цвет темы.
-- Настройки и галерея переведены на компоненты кита там, где раньше стояли
-  свои блоки: сообщения — `Notice`, ключи — `PasswordField`, предпросмотр в
-  галерее — `Modal` с `VideoPlayer`, загрузка галереи — `Skeleton`,
-  карточки — `Card`, действия — `Menu`, списки — `List`, страницы —
-  `Container`, панель записи — `IconButton`.
-- Панель и рамка записи, плашка «в буфере» и сайт приведены к токенам и
-  палитре кита: один радиус, роли вместо названных цветов, цвета по
-  системной теме.
-- Область теперь выбирается и с клавиатуры: стрелки двигают рамку,
-  Shift+стрелки меняют размер, Alt — по пикселю, Enter подтверждает.
-- Аудит UX по всему приложению: клавиатурное копирование в галерее,
-  действия в превью, липкий статус настроек, warning/error-тосты вместо
-  тихих отказов, подтверждение очистки истории, тема оформления и
-  необязательный хоткей паузы записи, диалог горячих клавиш.
-- Галерея показывает всю историю (миниатюры — свежим пятидесяти, дальше
-  файлы отдаёт локальный сервер), сроки временных ссылок видны на карточках,
-  язык по умолчанию — по системной локали.
+- The interface is built on the current monos-ui 3.5.3 (it was 1.3.1): the
+  theme follows the system through `data-mode="system"` without a script of
+  its own, the font is Medeo Mono from the kit instead of its own JetBrains
+  files, and the window titlebar is a dark overlay in the colour of the theme.
+- The settings and the gallery moved onto the components of the kit where
+  they used to have blocks of their own: messages are `Notice`, keys are
+  `PasswordField`, the gallery preview is a `Modal` with a `VideoPlayer`, the
+  gallery loading is a `Skeleton`, the cards are `Card`, the actions are
+  `Menu`, the lists are `List`, the pages are `Container`, and the recording
+  panel is `IconButton`.
+- The recording panel and frame, the "in the clipboard" chip and the site were
+  brought onto the tokens and the palette of the kit: one radius, roles
+  instead of named colours, and colours that follow the system theme.
+- The region can now be picked with the keyboard: the arrows move the frame,
+  Shift+arrows change the size, Alt moves it by a pixel, Enter confirms.
+- A UX audit across the whole app: keyboard copying in the gallery, actions in
+  the preview, a sticky settings status, warning/error toasts instead of quiet
+  failures, a confirmation for clearing the history, a theme setting, an
+  optional hotkey for pausing the recording, and a hotkey dialog.
+- The gallery shows the whole history (the thumbnails are the most recent
+  fifty, beyond that the files are served by the local server), the expiry of
+  temporary links is visible on the cards, and the default language follows
+  the system locale.
 
 ## 1.8.2
 
-- Все три хоткея по умолчанию на Ctrl+Shift и нажимаются одной рукой: снимок
-  — Ctrl+Shift+S, картинка в буфер — Ctrl+Shift+P, запись экрана —
-  Ctrl+Shift+M. Раньше запись висела на Ctrl+Shift+R — жёсткой перезагрузке
-  страницы в Chrome, а картинка и запись — на Ctrl+Alt, что на Windows
-  совпадает с AltGr. Старые значения из settings.json переезжают сами.
-- Разделы окна настроек стали карточками: поверхность, волосяная граница и
-  мягкая тень вместо линии-разделителя, поля хоткеев центрированы.
+- All three hotkeys default to Ctrl+Shift and are pressed with one hand: the
+  screenshot is Ctrl+Shift+S, the picture to the clipboard is Ctrl+Shift+P,
+  the screen recording is Ctrl+Shift+M. The recording used to sit on
+  Ctrl+Shift+R — a hard page reload in Chrome — and the picture and the
+  recording on Ctrl+Alt, which on Windows collides with AltGr. The old values
+  migrate themselves from settings.json.
+- The sections of the settings window became cards: a surface, a hairline
+  border and a soft shadow instead of a divider line, and the hotkey fields
+  are centred.
 
 ## 1.8.1
 
-- У карточки галереи появилось главное действие: «Скопировать ссылку», а
-  без неё — файл. Остальные действия ушли в раскрывающийся хвост «Ещё»:
-  раньше семь равных кнопок заворачивались в три ряда и перекрикивали
-  имя файла.
-- Файлы, исчезнувшие с диска, больше не стоят пустыми карточками: они
-  собраны строками под сеткой, с одной подсказкой вместо шести. Раньше
-  треть сетки занимали ящики ради одного слова состояния.
-- В галерее появились поиск по имени и клавиатура: стрелки ходят по
-  сетке, Enter открывает предпросмотр, в потоке таба живёт одна
-  карточка, а не сто двадцать две.
-- Фильтры стали сегмент-контролем кита, как переключатель языка в
-  настройках.
-- Миниатюры не сплющиваются в 3:2: урезается длинная сторона, пропорция
-  снимка сохраняется. Фон превью использует настоящий токен канвы, а
-  нативный транспорт видео подкрашен под поверхность окна.
-- Хосты в метаданных показываются словами из словаря, а не внутренними
-  ключами; язык документа следует за языком строк, и читалка больше не
-  произносит английские слова по русским правилам; окно называется
-  «Галерея файлов», как и пункт в трее.
-- Строка результата стирается сама, закрытие предпросмотра стоит под
-  кадром, а сам предпросмотр стал настоящим модальным диалогом: фокус
-  не уходит за затемнение.
+- The gallery card got a primary action: "Copy link", and the file without
+  one. The other actions moved into a folded "More" tail: before, seven
+  equal buttons wrapped into three rows and crowded out the file name.
+- Files that have disappeared from the disk no longer stand as empty cards:
+  they are collected into rows below the grid, with one hint instead of six.
+  Before, a third of the grid was taken by boxes for the sake of one word of
+  state.
+- The gallery got a search by name and a keyboard: the arrows walk the grid,
+  Enter opens the preview, and the tab flow holds one card, not a hundred and
+  twenty-two.
+- The filters became the kit's segmented control, like the language switch in
+  the settings.
+- The thumbnails are not squashed into 3:2: the long side is cut, and the
+  proportion of the shot is kept. The background of the preview uses a real
+  canvas token, and the native video transport is tinted to the surface of
+  the window.
+- The hosts in the metadata are shown with words from the dictionary, not
+  with internal keys; the language of the document follows the language of
+  the strings, and the screen reader no longer pronounces English words with
+  Russian rules; the window is called "File gallery", like the item in the
+  tray.
+- The result line wipes itself, closing the preview sits below the frame,
+  and the preview itself became a real modal dialog: the focus does not go
+  behind the scrim.
 
 ## 1.8.0
 
-- Добавлен S3/MinIO как полноценная цель загрузки: адрес, бакет, регион и
-  ключи настраиваются в том же разделе, что и свой сервер, а ссылка
-  строится из публичного адреса бакета — пустое поле значит «адрес вместе
-  с бакетом». Подпись запроса AWS Signature Version 4 считается на этой
-  машине без зависимостей: секрет не уезжает по проводу, в заголовке только
-  подпись, и ключ не попадает ни в ссылку, ни в лог прокси.
-- Файл уезжает в бакет со своим настоящим типом содержимого, поэтому ссылка
-  открывается картинкой или видео прямо в браузере, а не скачивается.
-  Ключ объекта — датированная папка со случайным хвостом поверх
-  транслитерированного имени: одинаковые имена не перезаписывают друг друга.
-- В режиме «авто» бакет пробуется после своего сервера и до публичных
-  хостингов: сбой и того и другого виден как понижение приватности, а
-  сработавший бакет понижением не считается. Режим «только S3» при сбое
-  роняет загрузку, а не уводит файл в публичный интернет молча.
-- Проверка скорости теперь измеряет и бакет настоящей загрузкой с
-  проверкой ссылки: зелёная строка у приватного бакета, из которого ссылка
-  не открывается, невозможна.
-- Большие записи уходят в бакет потоком с диска и подписью
-  UNSIGNED-PAYLOAD, как и на свой сервер: запись встречи не читается в
-  память целиком.
-- Открытый http для бакета разрешён только дома: loopback и приватные сети
-  для локального MinIO, публичный адрес требует https.
+- S3/MinIO added as a first-class upload target: the address, the bucket, the
+  region and the keys are configured in the same section as the own server,
+  and the link is built from the public address of the bucket — an empty field
+  means "the address together with the bucket". The AWS Signature Version 4
+  request signature is computed on this machine without dependencies: the
+  secret does not travel over the wire, only the signature goes into the
+  header, and the key ends up neither in the link nor in the proxy log.
+- The file goes into the bucket with its real content type, so the link
+  opens as a picture or a video right in the browser instead of downloading.
+  The object key is a dated folder with a random tail on top of the
+  transliterated name: equal names do not overwrite each other.
+- In the "auto" mode the bucket is tried after the own server and before the
+  public hosts: a failure of both is visible as a privacy downgrade, and a
+  working bucket is not counted as one. The "S3 only" mode fails the upload
+  instead of quietly sending the file to the public internet.
+- The speed test now measures the bucket with a real upload and a link
+  check: a green row for a private bucket whose link does not open is
+  impossible.
+- Large recordings go into the bucket as a stream from the disk with an
+  UNSIGNED-PAYLOAD signature, as they do to the own server: a meeting
+  recording is not read into memory in one piece.
+- Open http for a bucket is allowed only at home: loopback and private
+  networks for a local MinIO, a public address requires https.
 
 ## 1.7.4
 
-- История живёт только в галерее; из настроек убран повторяющийся список.
-- Версия приложения показана в настройках рядом с кнопкой галереи.
-- Заголовки системных окон настроек и галереи локализованы и больше не
-  перезаписываются общим названием страницы.
-- Действия в настройках выровнены по правому краю, декоративные точки
-  заменены текстовыми статусами, а точки удалены из знака приложения.
-- Заголовок настроек использует ширину страницы, а не узкую колонку.
+- The history lives only in the gallery; the repeated list was removed from
+  the settings.
+- The version of the application is shown in the settings next to the
+  gallery button.
+- The titlebars of the system windows of the settings and the gallery are
+  localised and are no longer overwritten by the common page title.
+- The actions in the settings are aligned to the right, the decorative dots
+  are replaced by text statuses, and the dots were removed from the app sign.
+- The settings header uses the width of the page, not a narrow column.
 
 ## 1.7.3
 
-- Настройки и галерея используют системную рамку Electron: Windows показывает
-  значок puuush и свои кнопки окна, а за всю верхнюю полосу можно перетаскивать.
-- Галерея читает локальную папку захватов и историю загрузок. Снимки и GIF
-  видны в карточках, а WebM и другие видео воспроизводятся прямо там.
-- Скрыт внешний скролл страницы: длинное окно прокручивается одним полотном.
+- The settings and the gallery use the native Electron frame: Windows shows
+  the puuush icon and its own window buttons, and the whole top strip drags
+  the window.
+- The gallery reads the local capture folder and the upload history.
+  Screenshots and GIFs are visible in cards, and WebM and other videos play
+  right there.
+- The outer scroll of the page is hidden: a long window scrolls as one
+  canvas.
 
 ## 1.7.2
 
-- Окна настроек и галереи получили системную рамку Electron. Верхняя полоса
-  перетаскивает окно, а кнопки окна и значок приложения принадлежат системе;
-  интерфейс больше не рисует свою шапку поверх неё.
-- В трее появилось отдельное действие «Галерея файлов». В галерее можно
-  просмотреть сохранённые снимки и записи, скопировать файл или ссылку,
-  открыть или показать файл в папке, сохранить копию или перенести файл.
-- Галерея загружает собранную Vite-страницу, поэтому Electron не пытается
-  читать исходный модуль через `file://` и не блокирует его CORS.
-- Вертикальный ритм формы приведён к шкале Monos UI: 32 точки до
-  разделителя, 24 после него и 16 до содержимого. Между разделами стоит
-  Separator из кита, поэтому линия одна и не спорит с другими границами.
-- Поля, подсказки и группы настроек получили одинаковые отступы. В блоке
-  своего сервера адрес, ключ и действия идут отдельными строками и не
-  сжимаются на узком окне.
+- The settings and gallery windows got the native Electron frame. The top
+  strip drags the window, and the window buttons and the app icon belong to
+  the system; the interface no longer draws its own header over it.
+- The tray got a separate "File gallery" action. In the gallery you can
+  preview saved screenshots and recordings, copy a file or a link, open or
+  show a file in its folder, save a copy, or move the file.
+- The gallery loads a page built by Vite, so Electron does not try to read
+  the source module through `file://` and does not block it with CORS.
+- The vertical rhythm of the form was brought to the Monos UI scale: 32
+  points before the separator, 24 after it and 16 to the content. A Separator
+  from the kit stands between the sections, so there is one line and it does
+  not argue with the other borders.
+- The fields, the hints and the groups of settings got equal indents. In the
+  own server block the address, the key and the actions stand on separate
+  rows and do not squeeze on a narrow window.
 
 ## 1.7.1
 
-- Окно настроек больше не рисует системную шапку Windows. У него своя шапка
-  в теме приложения: за неё можно тянуть окно, двойной клик разворачивает его,
-  а три кнопки сворачивают, разворачивают или восстанавливают и закрывают.
-- Нативное меню окна скрыто, размер окна по-прежнему меняется за края, а
-  кнопки шапки действуют именно на окно, из которого пришёл вызов.
+- The settings window no longer draws the native Windows header. It has its
+  own header in the theme of the application: you can drag the window by it, a
+  double click maximizes it, and three buttons minimize, maximize or restore
+  and close.
+- The native menu of the window is hidden, the size of the window still
+  changes at the edges, and the header buttons act exactly on the window the
+  call came from.
 
 ## 1.7.0
 
-- Снимок и запись теперь настраиваются отдельно. У снимка есть режимы
-  «ссылка» и «картинка в буфер», у записи — «ссылка», «файл в буфер» и
-  «файл на диске». В двух последних режимах ссылки нет: запись сразу готова
-  к вставке в чат или остаётся в папке со снимками.
-- Пока файл загружается, иконка в трее показывает работу. Счётчик загрузок
-  общий: снимок и длинная запись могут уходить одновременно, и окончание
-  одной загрузки не гасит индикатор другой.
-- Запись можно начать с выбранной области, а не только с целого экрана или
-  всех мониторов сразу. Область выбирается той же рамкой, что и снимок,
-  перед началом записи.
-- Добавлен GIF без звука на 30 или 60 кадрах в секунду. Кодировщик свой,
-  без ffmpeg и внешних зависимостей. На 30 кадрах ширина до 1600 точек, на
-  60 — до 960: это позволяет кодировщику успевать, а не превращать запись в
-  слайд-шоу. Задержки кадров берутся по реальному времени, поэтому медленное
-  кодирование не растягивает GIF на лишние минуты.
-- В режиме GIF прячутся настройки микрофона и системного звука: в этом
-  формате звука нет, и лишние выключатели только путали.
+- The screenshot and the recording are now configured separately. The
+  screenshot has the modes "link" and "picture to the clipboard", the
+  recording has "link", "file to the clipboard" and "file on the disk". In
+  the last two modes there is no link: the recording is ready to paste into a
+  chat straight away, or it stays in the screenshots folder.
+- While a file is uploading, the icon in the tray shows work. The counter of
+  uploads is shared: a screenshot and a long recording can go at the same
+  time, and the end of one upload does not switch off the indicator of the
+  other.
+- A recording can start from a selected region, not only from a whole screen
+  or from all monitors at once. The region is picked with the same frame as a
+  screenshot, before the recording starts.
+- Added a silent GIF at 30 or 60 frames per second. The encoder is our own,
+  without ffmpeg and without external dependencies. At 30 frames the width
+  goes up to 1600 points, at 60 up to 960: that lets the encoder keep up
+  instead of turning the recording into a slideshow. The frame delays are
+  taken from real time, so slow encoding does not stretch the GIF by extra
+  minutes.
+- In the GIF mode the microphone and system sound settings are hidden: this
+  format has no sound, and the extra switches only confused.
 
 ## 1.6.0
 
-- Облачных хостингов стало больше: catbox, litterbox (до 1 ГБ, 72 часа),
-  x0.at, uguu и pomf2. У каждого свой потолок файла, и файл больше потолка
-  пропускается с понятной причиной, а не отправляется вслепую.
-- В настройках появилась проверка скорости: она загружает маленький файл в
-  каждый облачный хостинг с этой машины, показывает время и ставит быстрые
-  первыми. Задержка зависит от региона, и угадать «быстрый» хостинг заранее
-  нельзя.
-- Хостинг, который недавно отказал, пропускается пять минут: иначе каждый
-  снимок снова ждал бы медленный отказ.
-- Конец записи больше не теряется: последний кусок MediaRecorder приходит
-  после команды «стоп», и файл закрывался раньше, чем этот кусок успевал
-  дойти до диска. Теперь запись ждёт финальный кусок, а куски идут в главный
-  процесс с подтверждением и обратным давлением.
-- Выход из приложения во время записи сначала останавливает её и сохраняет
-  файл. Раньше закрытие окна записи считалось сбоем, и недописанный WebM
-  удалялся — встреча пропадала из-за нажатия «выйти».
-- Проверка скорости теперь проверяет и саму ссылку, а не только факт
-  загрузки: хостинг, принявший файл и отдавший битую ссылку, не попадёт в
-  быстрые.
-- Добавлена отдельная проверка системного звука без микрофона: она
-  подтверждает, что на Windows в WebM попадает loopback-дорожка.
-- Исправлено падение «Object has been destroyed»: окно выбора закрывалось
-  раньше, чем приходил его ответ из IPC, и обращение к уже уничтоженному окну
-  выкидывало модальное окно ошибки поверх всего экрана. Обработчик теперь
-  сравнивает числовой id отправителя, а не объект окна, и не падает, если
-  окно успело закрыться.
-- Запись больше не держит вызов начала записи до её конца: кнопка в
-  настройках и хоткей сразу получают управление, и остановить запись можно
-  тем же хоткеем. Раньше кнопка «Записать» оставалась занятой весь час, а
-  второе нажатие не останавливало запись.
-- В настройках записи можно выбрать экран под курсором, конкретный монитор
-  или все мониторы в одном кадре. По умолчанию берётся экран под курсором:
-  три монитора в одном кадре дорого кодировать, а текст на них нечитаем.
-- Микрофон и системный звук явно сводятся в одну дорожку, а страница записи
-  сообщает главному процессу, сколько источников вошло. Проверка падает,
-  если на Windows loopback потерялся и остался только микрофон.
-- Кадр записи масштабируется до ширины не больше 2560 точек, а битрейт
-  считается от размера кадра: запись встречи идёт ровно и не занимает
-  лишнего.
-- Потолки сервера подняты под записи встреч: 4 ГБ на файл и 20 ГБ на
-  хранилище вместо 64 МБ и 2 ГБ, которые обрезали первую же длинную встречу.
-- Снимок и запись загружаются в разных очередях: снимок, сделанный во
-  время загрузки длинной встречи, не ждёт её и сразу получает свою ссылку.
-- Локальная раздача закрывается вместе с приложением и не растёт без предела.
-- Локальная ссылка понимает Range: запись встречи можно перематывать, а не
-  тянуть заново с начала.
-- Снимок области делается сразу после того, как человек отпустил мышь.
-  Раньше после протяжки надо было ещё нажать Enter, и это читалось как
-  «выделение не сработало».
-- Окно выбора открывается на всех экранах сразу. Раньше оно открывалось
-  только на том, где стоял курсор, и на втором мониторе выбрать было нечего:
-  человек тянул рамку там, где смотрит, а приложение ждало её на другом
-  экране. Сопоставление источника с экраном стало мягче: при несовпадении
-  идентификаторов раньше приложение просто падало, и на втором мониторе
-  снимок не работал вовсе.
-- Запись экрана со звуком. Новый хоткей `Ctrl+Shift+R` (`Cmd+Shift+R`) и
-  тот же самый начинает и останавливает запись. Пишется экран под курсором
-  (все экраны — по галочке), микрофон и, на Windows, системный звук: всё это
-  в одном файле WebM с синхронизацией, которую делает браузер. Файл уходит
-  на сервер тем же путём, что и снимок.
-- Файлы больше 8 МБ уходят потоком, а не собираются в память целиком: запись
-  встречи весит сотни мегабайт, и две копии её в памяти опустошили бы
-  машину. Свой сервер принимает такой файл прямо на диск, а не через буфер.
-- Сервер больше не обрывает длинную загрузку через пять минут (это была
-  заводская настройка Node): у встречи есть до двух часов, а не пять минут.
-  Ошибка о слишком большом файле теперь называет настоящий лимит видео, а не
-  64 МБ.
-- Потолок файла зависит от того, что за файл: запись встречи весит больше,
-  чем снимок, и для неё отдельный потолок в гигабайт.
-- Пока приложение открыто, загруженный файл дополнительно отдаётся по
-  короткой локальной ссылке: он уже лежит на диске, и ссылка не зависит от
-  срока хранения облака.
-- Скорость захвата: снимки всех экранов берутся одним вызовом
-  `desktopCapturer` вместо вызова на каждый экран. На трёх мониторах это
-  530 мс вместо 1700 мс.
+- There are more cloud hosts: catbox, litterbox (up to 1 GB, 72 hours),
+  x0.at, uguu and pomf2. Each has its own file limit, and a file over the
+  limit is skipped with a clear reason instead of being sent blindly.
+- The settings got a speed test: it uploads a small file to every cloud host
+  from this machine, shows the time and puts the fast ones first. The latency
+  depends on the region, and the "fast" host cannot be guessed in advance.
+- A host that failed recently is skipped for five minutes: otherwise every
+  screenshot would wait for the slow failure again.
+- The end of a recording is no longer lost: the last chunk of MediaRecorder
+  arrives after the "stop" command, and the file was closed before that chunk
+  had time to reach the disk. Now the recording waits for the final chunk,
+  and the chunks go to the main process with an acknowledgement and back
+  pressure.
+- Leaving the application during a recording first stops it and saves the
+  file. Before, closing the recording window counted as a failure and the
+  unfinished WebM was deleted — a meeting was lost because someone pressed
+  "quit".
+- The speed test now checks the link itself, not only the fact of the
+  upload: a host that took the file and gave a broken link does not get into
+  the fast ones.
+- Added a separate system sound check without a microphone: it confirms that
+  on Windows the loopback track reaches the WebM.
+- Fixed the "Object has been destroyed" crash: the selection window closed
+  before its answer came back from IPC, and touching the already destroyed
+  window threw a modal error over the whole screen. The handler now compares
+  the numeric id of the sender, not the window object, and does not crash if
+  the window managed to close.
+- The recording no longer holds the start call until it ends: the button in
+  the settings and the hotkey get control straight away, and the recording
+  can be stopped with the same hotkey. Before, the "Record" button stayed
+  busy for the whole hour, and the second press did not stop the recording.
+- The recording settings can choose the screen under the pointer, a specific
+  monitor, or all monitors in one frame. The default is the screen under the
+  pointer: three monitors in one frame are expensive to encode, and the text
+  on them is unreadable.
+- The microphone and the system sound are explicitly joined into one track,
+  and the recording page tells the main process how many sources went in. The
+  check fails if the loopback was lost on Windows and only the microphone was
+  left.
+- The recording frame is scaled to a width of at most 2560 points, and the
+  bitrate is computed from the size of the frame: a meeting recording runs
+  evenly and takes no extra.
+- The limits of the server were raised for meeting recordings: 4 GB per file
+  and 20 GB for the storage instead of 64 MB and 2 GB, which cut the first
+  long meeting short.
+- The screenshot and the recording are uploaded in different queues: a
+  screenshot taken while a long meeting is uploading does not wait for it and
+  gets its link at once.
+- The local share closes together with the application and does not grow
+  without a limit.
+- The local link understands Range: a meeting recording can be seeked instead
+  of pulled from the beginning again.
+- The region screenshot is taken right after the person released the mouse.
+  Before, after the drag you still had to press Enter, and it read as "the
+  selection did not work".
+- The selection window opens on all screens at once. Before it opened only on
+  the one where the pointer was, and there was nothing to pick on the second
+  monitor: the person dragged the frame where they were looking, and the
+  application waited for it on another screen. The matching of a source to a
+  screen became softer: when the identifiers did not match, the application
+  used to crash, and the screenshot did not work on the second monitor at all.
+- Screen recording with sound. A new hotkey `Ctrl+Shift+R` (`Cmd+Shift+R`),
+  and the same one starts and stops the recording. The screen under the
+  pointer is written (all screens — behind a checkbox), the microphone and,
+  on Windows, the system sound: all of it in one WebM file with the
+  synchronisation done by the browser. The file goes to the server the same
+  way a screenshot does.
+- Files over 8 MB go as a stream instead of being built in memory in one
+  piece: a meeting recording weighs hundreds of megabytes, and two copies of
+  it in memory would empty the machine. The own server takes such a file
+  straight to the disk, not through a buffer.
+- The server no longer cuts a long upload after five minutes (that was the
+  factory setting of Node): a meeting has up to two hours, not five minutes.
+  The "file too large" error now names the real video limit, not 64 MB.
+- The file limit depends on what the file is: a meeting recording weighs
+  more than a screenshot, and it has a separate limit in gigabytes.
+- While the application is open, an uploaded file is also served over a short
+  local link: it is already on the disk, and the link does not depend on the
+  lifetime of the cloud.
+- Capture speed: the screenshots of all screens are taken in one
+  `desktopCapturer` call instead of a call per screen. On three monitors
+  this is 530 ms instead of 1700 ms.
 
-- Запись видно: пока она идёт, вокруг записываемого экрана горит красная
-  рамка с плашкой, а внизу висит панель с таймером. Рамка не попадает в
-  саму запись (окно исключено из захвата), не берёт мышь и не забирает фокус.
-  Раньше нажать хоткей и не понять, началось ли что-то и какой экран пишется,
-  было обычным делом.
-- На панели записи есть пауза и остановка, а на рамке плашка меняется на
-  «Пауза». Тот же пункт появился в меню трея. На паузе время не растёт, а
-  куски файла не пишутся.
-- Иконка в трее мигает красной точкой, пока идёт запись, и возвращается к
-  обычной после остановки.
-- Левый клик по иконке в трее открывает меню. Раньше он не делал ничего, и
-  приложение выглядело зависшим: меню открывалось только правой кнопкой.
-- Куда девать готовую запись, выбирается в настройках: в облако со ссылкой в
-  буфере, только файлом на диск или и то и другое. При «только на диск» ссылки
-  нет вовсе, а путь показывается в уведомлении.
-- Микрофон пишется без обработки Chromium: эхоподавление, шумоподавление и
-  автоподстройка усиления выключены, иначе тихие места срезались и голос
-  звучал сдавленно. Добавлена настройка усиления микрофона (100, 150, 200%),
-  а звук кодируется на 160 кбит/с вместо 128.
-- Окно выбора области больше не подрезано снизу на высоту панели задач: размер
-  ставится явно. Нижние 48 точек экрана раньше нельзя было выделить, а рамка
-  записи не доходила до края.
+- The recording is visible: while it runs, a red frame with a chip burns
+  around the recorded screen, and a panel with a timer hangs at the bottom.
+  The frame does not get into the recording itself (the window is excluded
+  from the capture), takes no mouse and does not take the focus. Before,
+  pressing the hotkey and not understanding whether anything had started and
+  which screen was being written was an ordinary thing.
+- The recording panel has pause and stop, and the chip on the frame changes
+  to "Paused". The same item appeared in the tray menu. On a pause the time
+  does not grow and the chunks of the file are not written.
+- The icon in the tray blinks with a red dot while a recording runs, and
+  returns to the ordinary one after it stops.
+- A left click on the icon in the tray opens the menu. Before it did
+  nothing, and the application looked frozen: the menu opened only with the
+  right button.
+- Where to put the finished recording is chosen in the settings: to the cloud
+  with the link in the clipboard, only as a file on the disk, or both. With
+  "only on the disk" there is no link at all, and the path is shown in the
+  notification.
+- The microphone is written without Chromium's processing: echo
+  cancellation, noise suppression and automatic gain are off, otherwise the
+  quiet parts were cut and the voice sounded squeezed. A microphone gain
+  setting was added (100, 150, 200%), and the sound is encoded at 160 kbps
+  instead of 128.
+- The region selection window is no longer cut at the bottom by the height of
+  the taskbar: the size is set explicitly. The bottom 48 points of the screen
+  used to be impossible to select, and the recording frame did not reach the
+  edge.
 ## 1.5.0
 
-- Когда ссылка или картинка легли в буфер, в углу экрана на пару секунд
-  появляется плашка «Ссылка скопирована» или «Картинка в буфере». Системное
-  уведомление для этого не годилось: на Windows его глушит режим «не
-  беспокоить», и человек не понимал, можно ли уже вставлять. Плашка не берёт
-  фокус, пропускает мышь и исчезает сама. Системное уведомление осталось для
-  случая, когда буфер занят и ссылку надо забрать руками.
+- When the link or the picture landed in the clipboard, a chip saying "Link
+  copied" or "Image in the clipboard" appears in the corner of the screen
+  for a couple of seconds. A system notification was no good for it: on
+  Windows the "do not disturb" mode silences it, and the person could not
+  tell whether it was already safe to paste. The chip takes no focus, passes
+  the mouse through and disappears on its own. The system notification stayed
+  for the case when the clipboard is busy and the link has to be taken by
+  hand.
 
 ## 1.4.1
 
-- Выделение области мышью не работало совсем: затемнение до начала протяжки
-  лежало поверх снимка и перехватывало клик, поэтому рамка не начиналась, а
-  работал только пробел. Затемнение и рамка теперь пропускают мышь. Раньше
-  проверки слали события прямо в картинку и обходили это; новая проверка
-  `mouse-drag-check` тянет рамку настоящим вводом.
-- Нативное перетаскивание картинки-подложки (на Windows оно обрывало
-  протяжку) отключено.
-- Окно выбора появляется быстрее: подложка кодируется в JPEG вместо PNG,
-  это в разы быстрее на больших экранах, а рамка перерисовывается не чаще
-  кадра. Резка по-прежнему идёт из оригинального снимка без потерь.
+- Selecting a region with the mouse did not work at all: the dimming before
+  the drag lay over the screenshot and intercepted the click, so the frame
+  never started and only the space bar worked. The dimming and the frame now
+  pass the mouse through. Before, the checks sent the events straight into
+  the picture and went around this; the new check `mouse-drag-check` drags
+  the frame with a real input.
+- The native dragging of the backdrop picture (on Windows it cut the drag
+  short) is turned off.
+- The selection window appears faster: the backdrop is encoded as JPEG
+  instead of PNG, which is several times faster on big screens, and the frame
+  is redrawn no more than once per frame. The crop still comes from the
+  original screenshot without loss.
 
 ## 1.4.0
 
-- Запись хоткея в окне настроек берёт клавишу по физическому коду, а не по
-  символу: на русской раскладке `Ctrl+Shift+S` больше не превращается в «Ы»,
-  `Shift+1` в «!», а `Option+S` на macOS в «ß». Клавиша, которой нет в
-  акселераторах Electron, игнорируется.
-- Занятая новая комбинация больше не оставляет без хоткея и прежнюю: на диске
-  остаётся старая, она занимается заново, окно показывает её в поле и
-  сообщает, что новая занята.
-- Один Shift не считается модификатором: `Shift+A` забирал бы заглавную A у
-  всех приложений. Подсказка в окне поправлена.
-- Загрузка большого файла на медленном канале больше не обрывается общим
-  пределом в 60 секунд: предел растёт на секунду за каждые 200 КБ тела, но не
-  больше десяти минут.
-- Имя файла в multipart проходит `safeName`: кавычка или перевод строки в
-  имени больше не ломают тело запроса, кириллица не уходит в заголовке.
-- Ответ не в JSON с кодом 200 (заглушка прокси) своего сервера и хостингов
-  даёт понятную ошибку вместо «Unexpected token '<'», и сбой своего сервера
-  помечается как сбой своего сервера.
-- Путь к папке вместо файла даёт «это не файл», а не EISDIR.
-- Подсказка под ключом в режиме «только свой сервер» не обещает внешний
-  хостинг.
-- Файл, брошенный в окно настроек мимо зоны загрузки, больше не превращает окно
-  в просмотр файла; навигация окон настроек и выбора области запрещена. Несколько
-  брошенных файлов загружаются по очереди, а не только первый.
-- Причина поломки настроек хранится как ключ и переводится при показе: баннер
-  больше не остаётся на языке момента чтения и меняется вместе с языком.
-- Новая настройка «Запускать при входе в систему» (macOS и Windows).
-- Сервер: файлы `.html`, `.htm`, `.xhtml`, `.svg`, `.js`, `.mjs` сохраняются как
-  `.txt` с типом `text/plain`, чтобы по ссылке не открывалась исполняемая
-  страница на домене сервера.
+- The hotkey field in the settings window takes the key by its physical code,
+  not by the character: on a Russian layout `Ctrl+Shift+S` no longer turns
+  into "Ы", `Shift+1` into "!", and `Option+S` on macOS into "ß". A key that
+  is not in the Electron accelerators is ignored.
+- A new combination that is taken no longer leaves the previous one without
+  a hotkey: the old one stays on disk, it is taken again, the window shows it
+  in the field and says that the new one is taken.
+- A single Shift does not count as a modifier: `Shift+A` would take the
+  capital A away from every application. The hint in the window was fixed.
+- The upload of a large file on a slow line is no longer cut by a common
+  limit of 60 seconds: the limit grows by a second for every 200 KB of body,
+  but not more than ten minutes.
+- The file name in the multipart goes through `safeName`: a quote or a line
+  break in the name no longer breaks the request body, and Cyrillic does not
+  go into the header.
+- A response that is not JSON with a 200 code (a proxy stub) from the own
+  server and the hosts gives a clear error instead of "Unexpected token '<'",
+  and a failure of the own server is marked as a failure of the own server.
+- A path to a folder instead of a file gives "not a file", not EISDIR.
+- The hint under the key in the "own server only" mode does not promise an
+  outside host.
+- A file dropped into the settings window outside the drop zone no longer
+  turns the window into a file viewer; navigation is forbidden in the
+  settings and the selection window. Several dropped files are uploaded one
+  after another, not only the first.
+- The reason of a broken settings file is stored as a key and translated
+  when it is shown: the banner no longer stays in the language of the moment
+  of reading and changes together with the language.
+- New setting "Start at login" (macOS and Windows).
+- Server: the files `.html`, `.htm`, `.xhtml`, `.svg`, `.js`, `.mjs` are
+  stored as `.txt` with the type `text/plain`, so that an executable page
+  does not open on the domain of the server.
 
 ## 1.3.0
 
-- Занятый хоткей больше не открывает окно настроек сам: приложение без главного
-  окна не должно выскакивать на экран без спроса. Причина видна в трее, в
-  уведомлении и в окне настроек, если оно уже открыто.
-- Настройки не принимают значение, которое потом не прочитаются: неизвестный
-  хостинг, язык, чужой ключ или не тот тип. Раньше такая запись объявляла файл
-  сломанным и блокировала загрузки.
-- Ошибка загрузки по хоткею показывается одним уведомлением, а не двумя.
-- Сервер: сеть прокси задаётся `edge_prefix` в конфиге, а не константой в коде,
-  и адреса `::ffff:172.40.0.x` распознаются.
-- Код: `main.js` короче на четверть, командная строка, `--selftest` и разбор
-  хоткея вынесены в `cli.js`, `selftest.js`, `hotkey.js`. Убран мёртвый код.
-  Зависимости сборки обновлены, `npm audit` по рабочим зависимостям чист.
+- A taken hotkey no longer opens the settings window by itself: an
+  application without a main window must not pop up on the screen unasked.
+  The reason is visible in the tray, in the notification and in the settings
+  window, if it is already open.
+- The settings do not accept a value that cannot be read back: an unknown
+  host, a language, a foreign key or the wrong type. Before, such a record
+  declared the file broken and blocked the uploads.
+- An upload error from a hotkey is shown in one notification, not two.
+- Server: the proxy network is set by `edge_prefix` in the config, not by a
+  constant in the code, and the addresses `::ffff:172.40.0.x` are recognised.
+- Code: `main.js` is a quarter shorter, the command line, `--selftest` and
+  the hotkey parsing moved into `cli.js`, `selftest.js`, `hotkey.js`. Dead
+  code was removed. The build dependencies were updated, `npm audit` on the
+  runtime dependencies is clean.
 
 ## 1.2.1
 
-- Потолки при чтении ответа хостинга считали куски, а не байты. Проверка
-  ссылки, которая должна читать только первые байты, а не весь файл, на деле
-  принимала ответ почти целиком, а общий лимит в 2 МБ не срабатывал вовсе.
-  Теперь оба считают байты.
-- Признак «настройки не прочитались» больше не залипает. Раньше файл,
-  поправленный руками, продолжал блокировать загрузки до перезапуска.
+- The limits when reading the answer of a host counted the chunks, not the
+  bytes. The link check, which should read only the first bytes and not the
+  whole file, actually took almost the whole answer, and the common limit of
+  2 MB never triggered at all. Now both count bytes.
+- The "the settings were not read" sign no longer sticks. Before, a file
+  fixed by hand kept blocking the uploads until a restart.
 
 ## 1.2.0
 
-- Второе сочетание, `Ctrl+Alt+S` (на macOS `Cmd+Alt+S`): снимок области
-  кладётся в буфер картинкой и ничего не загружает. Задаётся в настройках
-  рядом с основным, пункт есть и в трее. Одинаковыми оба сочетания быть не
-  могут.
-- Подсказка в окне выбора области больше не ложится на строку меню macOS:
-  отступ считается от рабочей области экрана, а не от края экрана.
-- На macOS первый клик по окну выбора доходит до страницы. Раньше, если окно
-  не было активным, первая протяжка рамки могла молча не начаться.
-- Буфер обмена переведён на промисы Electron 44. Проверка ссылки сравнивала
-  промис со ссылкой, поэтому каждая ссылка объявлялась непопавшей в буфер,
-  хотя туда попадала. «Картинка из буфера» тоже не находила картинку. Проверка
-  `test/electron/clipboard-check.js` входит в `npm run test:electron`.
-- Папку для скриншотов проверяем до сохранения. Если в неё нельзя писать или
-  путь упирается в файл, настройки её не принимают и говорят почему, а поле
-  возвращается к прежней папке. Раньше плохой путь ломал первый же снимок.
-  Вложенная папка создаётся сама, `~` раскрывается и на Windows.
-- Имя файла снимка теперь с миллисекундами. Два снимка в одну секунду больше
-  не перезаписывают друг друга в папке, если хранить локальные копии.
+- A second combination, `Ctrl+Alt+S` (on macOS `Cmd+Alt+S`): a screenshot of
+  a region goes into the clipboard as a picture and uploads nothing. It is
+  set in the settings next to the main one, and the item is in the tray too.
+  The two combinations cannot be the same.
+- The hint in the region selection window no longer lies on the menu bar of
+  macOS: the offset is counted from the work area of the screen, not from the
+  edge of the screen.
+- On macOS the first click on the selection window reaches the page.
+  Before, if the window was not active, the first drag of the frame could
+  silently not start.
+- The clipboard moved to the promises of Electron 44. The link check
+  compared a promise with a link, so every link was declared not to have
+  reached the clipboard, though it did. "Image from the clipboard" did not
+  find the picture either. The check `test/electron/clipboard-check.js` is
+  part of `npm run test:electron`.
+- The folder for the screenshots is checked before the save. If it cannot be
+  written to, or the path runs into a file, the settings do not accept it and
+  say why, and the field returns to the previous folder. Before, a bad path
+  broke the very first screenshot. A nested folder is created by itself,
+  `~` is expanded on Windows as well.
+- The file name of the screenshot now has milliseconds. Two screenshots in
+  the same second no longer overwrite each other in the folder, if local
+  copies are kept.
 
 ## 1.1.2
 
-- Появился релиз: тег `v*` собирает установщики под Linux, macOS и Windows и
-  публикует их в Releases. До этого тег `v1.0.0` был, а релиза на GitHub не
-  было: ставить было нечем.
-- Появился сайт: [aa-blinov.github.io/puuush](https://aa-blinov.github.io/puuush/).
-  Обычные HTML и CSS в каталоге `site/`, публикует workflow `pages.yml`.
-  Картинки снимает `npm run shots` вместе с картинками для README.
-- Интерфейс переведён на два языка: английский и русский. Английский по
-  умолчанию, русский включается в настройках; выбор касается трея,
-  уведомлений, командной строки и обоих окон. Слова лежат в
-  `src/locales/*.json` и читаются одними и теми же файлами главным процессом
-  и окнами.
-- Свой сервер внутри теперь зовётся `own`, а не «свой box»: главный процесс
-  узнавал о его сбое по совпадению в тексте, и с переводом текст перестал быть
-  надёжным признаком. Сбой помечается на самой ошибке.
-- Интерфейс переведён на кит [monos-ui](https://github.com/aa-blinov/monos-ui):
-  окна настроек и выбора области собраны на Svelte 4 и Tailwind, компоненты,
-  токены и темы берутся из кита. Своего CSS у окон больше нет.
-- Сборка интерфейса добавлена в `npm start`, в сборку установщика и в CI.
-  Собранные окна лежат в `src/renderer/` и в репозиторий не попадают.
-- `npm run shots` переснимает скриншоты для README настоящим Chromium.
-- Проверка окна настроек (`test/electron/settings-window-check.js`): окно
-  открывается по-настоящему, и проверяется, что выбранное записано на диск.
-- Сервер упаковывается в Docker: `server/Dockerfile` и `docker-compose.yml`, шаги в `server/README.md`.
-- Окна настроек и выбора области переведены на нейтральную систему. Стрелка у `select` своя, тема следует за ОС. Система описана в `DESIGN.md`.
-- Доверие к `X-Real-IP` сужено до сети `172.40.0.0/24`, как написано в доках. Раньше принималась вся `172.40.0.0/16`.
-- У сборки появилось имя рабочего стола: без него окно не связывалось с
-  `.desktop`, и в таскбаре было видно «Electron» вместо puuush.
-- DMG для Intel собирался с хвостом после трейлера UDIF, и macOS не мог его
-  открыть: «не может быть извлечён на этом устройстве». Причина была в
-  конфиге сборки: у образа mac стояли обе архитектуры, и флаг командной
-  строки переставал решать, что именно собирать. Каждая джоба собирала оба
-  DMG, и в релиз попадала сборка, сделанная на чужой машине. Теперь каждая
-  джоба собирает только свою архитектуру, а после сборки образ проверяется:
-  трейлер UDIF должен быть последними 512 байтами файла, иначе образ не
-  монтируется.
-- Приложение на macOS собиралось вообще без подписи, и на Apple silicon его
-  ядро не запускает: macOS называл это «приложение повреждено». electron-builder
-  без сертификата Developer ID подпись пропускает, а не делает ad-hoc, и на
-  Apple silicon этого мало. Теперь подпись ad-hoc есть, а hardened runtime
-  выключен: он при ad-hoc проверяет библиотеки и отвергает сам Electron.
-  Обе проверки живут в CI, чтобы сломанный образ или неподписанное
-  приложение не доезжали до человека.
-- В заметках релиза, в README и на сайте сказано, как открыть приложение без
-  подписи Developer ID: снять карантин с образа одной командой или открыть
-  приложение правой кнопкой. Сборка сама выбирает подпись: есть сертификат в
-  секретах — подпись настоящая и нотификация, нет — ad-hoc.
+- A release appeared: a tag of `v*` builds the installers for Linux, macOS
+  and Windows and publishes them in Releases. Before, the tag `v1.0.0` was
+  there, and there was no release on GitHub: there was nothing to install.
+- The site appeared: [aa-blinov.github.io/puuush](https://aa-blinov.github.io/puuush/).
+  Plain HTML and CSS in the `site/` directory, published by the `pages.yml`
+  workflow. The pictures are taken by `npm run shots` together with the
+  pictures for the README.
+- The interface was translated into two languages: English and Russian.
+  English by default, Russian turned on in the settings; the choice covers
+  the tray, the notifications, the command line and both windows. The words
+  live in `src/locales/*.json` and are read by the same files by the main
+  process and by the windows.
+- The own server is now called `own`, and not "own box": the main process
+  used to learn of its failure by a match in the text, and with the
+  translation the text stopped being a reliable sign. The failure is marked
+  on the error itself.
+- The interface was moved onto the [monos-ui](https://github.com/aa-blinov/monos-ui)
+  kit: the settings and the region selection windows are built on Svelte 4
+  and Tailwind, and the components, the tokens and the themes come from the
+  kit. The windows have no CSS of their own any more.
+- The build of the interface was added to `npm start`, to the installer build
+  and to CI. The built windows live in `src/renderer/` and do not go into the
+  repository.
+- `npm run shots` re-takes the screenshots for the README with a real
+  Chromium.
+- The check of the settings window (`test/electron/settings-window-check.js`):
+  the window opens for real, and it is checked that the chosen value is
+  written to the disk.
+- The server is packed into Docker: `server/Dockerfile` and
+  `docker-compose.yml`, the steps are in `server/README.md`.
+- The settings and the region selection windows were moved onto a neutral
+  system. The arrow of `select` is its own, the theme follows the OS. The
+  system is described in `DESIGN.md`.
+- The trust of `X-Real-IP` was narrowed to the network `172.40.0.0/24`, as
+  the docs say. Before, the whole `172.40.0.0/16` was accepted.
+- The build got a desktop name: without it the window did not bind to the
+  `.desktop`, and the taskbar showed "Electron" instead of puuush.
+- The DMG for Intel was built with a tail after the UDIF trailer, and macOS
+  could not open it: "cannot be extracted on this device". The reason was in
+  the build config: the mac image had both architectures, and the command
+  line flag stopped deciding what exactly to build. Every job built both
+  DMGs, and the release got a build made on a foreign machine. Now every job
+  builds only its own architecture, and the image is checked after the
+  build: the UDIF trailer must be the last 512 bytes of the file, otherwise
+  the image does not mount.
+- The application on macOS was built without a signature at all, and on
+  Apple silicon its kernel does not run it: macOS called it "the
+  application is damaged". electron-builder without a Developer ID
+  certificate skips the signature instead of doing an ad-hoc one, and on
+  Apple silicon that is not enough. Now there is an ad-hoc signature, and
+  the hardened runtime is off: under an ad-hoc signature it checks the
+  libraries and rejects Electron itself. Both checks live in CI, so that a
+  broken image or an unsigned application does not reach a person.
+- The release notes, the README and the site say how to open the application
+  without a Developer ID signature: clear the quarantine off the image with
+  one command, or open the application with the right mouse button. The
+  build chooses the signature by itself: there is a certificate in the
+  secrets — a real signature and a notification, there is none — ad-hoc.
 
 ## 1.0.0
 
-Первый публичный релиз.
+The first public release.
 
-- Клиент на Electron: трей, глобальная горячая клавиша, выбор области своим
-  прозрачным окном поверх снимка экрана.
-- Загрузка на catbox, pomf2, uguu или свой сервер. Каждая ссылка проверяется
-  настоящим запросом, при отказе хостинга приложение идёт к следующему.
-- Сервер на Node без зависимостей: приём по `POST /v1/uploads`, учёт,
-  уборка по возрасту и квотам. Раздачу делает Caddy.
-- Сборка под macOS, Windows и Linux в GitHub Actions на раннере каждой ОС.
-- `npm test` и `--selftest`: проверка клиента и сервера без участия человека.
+- The client on Electron: the tray, a global hotkey, the selection of a
+  region with its own transparent window over the screen capture.
+- The upload to catbox, pomf2, uguu or the own server. Every link is checked
+  with a real request, and on a refusal of a host the application goes to
+  the next one.
+- The server on Node without dependencies: the intake at `POST /v1/uploads`,
+  the ledger, the cleanup by age and by quotas. Caddy does the serving.
+- The build for macOS, Windows and Linux in GitHub Actions on the runner of
+  each OS.
+- `npm test` and `--selftest`: a check of the client and the server without a
+  person taking part.

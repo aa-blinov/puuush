@@ -1,53 +1,54 @@
 /**
- * Движок редактора снимка: фигуры, их отрисовка, попадание курсора, вывод.
+ * The engine of the screenshot editor: shapes, their drawing, cursor hits, output.
  *
- * Всё считается в пикселях самого снимка, а не экрана: Retina-снимок остаётся
- * Retina-снимком, и стрелка не толстеет и не худеет от масштаба окна. Модуль
- * не знает про Svelte и DOM-события, поэтому его можно гонять в тесте.
+ * Everything is computed in the pixels of the screenshot itself, not of the
+ * screen: a Retina shot stays a Retina shot, and the arrow neither fattens
+ * nor thins with the zoom of the window. The module knows nothing about
+ * Svelte and DOM events, so it can be run in a test.
  */
 
 export const TOOLS = [
   'select', 'pen', 'marker', 'line', 'arrow', 'rect', 'ellipse', 'text', 'step', 'blur', 'crop',
 ];
 
-/** Палитра грувбокса: та же, что у окон приложения, и читается на любом фоне. */
+/** The groobbox palette: the same as in the app windows, and readable on any background. */
 export const COLORS = ['#fb4934', '#fabd2f', '#b8bb26', '#83a598', '#d3869b', '#ffffff', '#1d2021'];
 
-/** Толщины: тонкая, средняя, жирная, в долях единицы u. */
+/** The widths: thin, medium, bold, in fractions of the unit u. */
 export const WIDTHS = [3, 5, 8];
 
-/** Единица толщины: растёт вместе с разрешением, чтобы метки не терялись на 4K. */
+/** The unit of width: it grows with the resolution, so annotations do not get lost on 4K. */
 export function unit(imgW, imgH) {
   return Math.max(1, Math.min(imgW, imgH) / 900);
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 
-/** Нормализованный прямоугольник по двум углам. */
+/** A normalized rectangle from two corners. */
 export function rectOf(s) {
   const x = Math.min(s.x1, s.x2);
   const y = Math.min(s.y1, s.y2);
   return { x, y, w: Math.abs(s.x2 - s.x1), h: Math.abs(s.y2 - s.y1) };
 }
 
-/** Шрифт текстовой метки. Размер выводится из толщины: отдельного ползунка нет. */
+/** The font of a text annotation. The size comes from the width: there is no separate slider. */
 export function fontSize(s, u) {
   return (s.w * 3 + 10) * u;
 }
 
-/** Светлый цвет требует тёмной цифры, тёмный — светлой. */
+/** A light colour wants a dark digit, a dark one wants a light digit. */
 function inkOn(hex) {
   const n = parseInt(hex.slice(1), 16);
   const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
   return lum > 0.6 ? '#1d2021' : '#ffffff';
 }
 
-/** Радиус номера. */
+/** The radius of the number. */
 export function stepRadius(s, u) {
   return (s.w * 1.6 + 9) * u;
 }
 
-/** Следующий номер: по числу уже поставленных, но не меньше максимального. */
+/** The next number: from the count of the ones already placed, but not below the maximum. */
 export function nextStep(shapes) {
   let max = 0;
   for (const s of shapes) if (s.type === 'step') max = Math.max(max, s.n);
@@ -62,7 +63,7 @@ function drawArrow(ctx, s, u) {
   const lw = s.w * u;
   const head = Math.min(len * 0.6, lw * 4 + 10 * u);
   const ang = Math.atan2(dy, dx);
-  // Линия кончается у основания наконечника, иначе тупой конец торчит из острия.
+  // The line ends at the base of the tip, otherwise a blunt end sticks out of the point.
   const bx = s.x2 - Math.cos(ang) * head * 0.8;
   const by = s.y2 - Math.sin(ang) * head * 0.8;
   ctx.beginPath();
@@ -82,7 +83,7 @@ function drawFree(ctx, pts) {
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
   if (pts.length === 1) ctx.lineTo(pts[0][0] + 0.01, pts[0][1]);
-  // Квадратичные кривые через середины отрезков: рука дрожит, линия — нет.
+  // Quadratic curves through the midpoints of the segments: the hand shakes, the line does not.
   for (let i = 1; i < pts.length - 1; i++) {
     const mx = (pts[i][0] + pts[i + 1][0]) / 2;
     const my = (pts[i][1] + pts[i + 1][1]) / 2;
@@ -92,7 +93,7 @@ function drawFree(ctx, pts) {
   ctx.stroke();
 }
 
-/** Мозаика поверх исходной картинки: размер блока от размера области и разрешения. */
+/** A mosaic over the original picture: the block size from the size of the area and the resolution. */
 function drawBlur(ctx, img, s, u) {
   const r = rectOf(s);
   if (r.w < 2 || r.h < 2) return;
@@ -114,7 +115,7 @@ function drawBlur(ctx, img, s, u) {
   ctx.restore();
 }
 
-/** Рисует одну фигуру. Размеры текстовой метки кладёт в s._bw и s._bh для попаданий. */
+/** Draws one shape. The size of a text annotation goes into s._bw and s._bh for the hits. */
 export function drawShape(ctx, img, s, u) {
   ctx.save();
   ctx.lineCap = 'round';
@@ -162,7 +163,7 @@ export function drawShape(ctx, img, s, u) {
       let width = 0;
       lines.forEach((line, i) => {
         width = Math.max(width, ctx.measureText(line).width);
-        // Контур обратного цвета держит метку читаемой на любом фоне.
+        // An outline of the opposite colour keeps the annotation readable on any background.
         ctx.lineWidth = Math.max(2, size / 6);
         ctx.strokeStyle = inkOn(s.color);
         ctx.globalAlpha = 0.9;
@@ -201,8 +202,8 @@ export function drawShape(ctx, img, s, u) {
 }
 
 /**
- * Рисует снимок и фигуры. preview — рамка обрезки и подсветка выделенного:
- * в готовый файл они не попадают.
+ * Draws the screenshot and the shapes. preview — the crop frame and the highlight
+ * of the selection: they do not get into the finished file.
  */
 export function render(ctx, img, state, u, preview = null) {
   const W = img.naturalWidth || img.width;
@@ -235,7 +236,7 @@ export function render(ctx, img, state, u, preview = null) {
   }
 }
 
-/** Габариты фигуры, с запасом на толщину. */
+/** The bounds of a shape, with room for the width. */
 export function bounds(s, u) {
   const pad = Math.max(4, s.w * u);
   if (s.points) {
@@ -266,7 +267,7 @@ function distToSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-/** Попадание курсора в фигуру. Линии ловятся по расстоянию, а не по габаритам. */
+/** A cursor hit on a shape. Lines are caught by distance, not by bounds. */
 export function hit(s, x, y, u) {
   const tol = Math.max(8 * u, s.w * u);
   if (s.type === 'line' || s.type === 'arrow') {
@@ -284,7 +285,7 @@ export function hit(s, x, y, u) {
   return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 }
 
-/** Самая верхняя фигура под точкой, либо -1. */
+/** The topmost shape under the point, or -1. */
 export function pick(shapes, x, y, u) {
   for (let i = shapes.length - 1; i >= 0; i--) {
     if (hit(shapes[i], x, y, u)) return i;
@@ -292,7 +293,7 @@ export function pick(shapes, x, y, u) {
   return -1;
 }
 
-/** Сдвинутая копия фигуры. */
+/** A shifted copy of a shape. */
 export function moved(s, dx, dy) {
   const c = { ...s };
   if (s.points) c.points = s.points.map(([x, y]) => [x + dx, y + dy]);
@@ -302,7 +303,7 @@ export function moved(s, dx, dy) {
   return c;
 }
 
-/** Shift: прямая под 45° для линий, квадрат и круг для рамок. */
+/** Shift: a straight line at 45° for lines, a square and a circle for frames. */
 export function constrain(type, x1, y1, x2, y2) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -315,7 +316,7 @@ export function constrain(type, x1, y1, x2, y2) {
   return [x1 + Math.sign(dx || 1) * side, y1 + Math.sign(dy || 1) * side];
 }
 
-/** Рамка обрезки: внутри снимка и не меньше нескольких пикселей. */
+/** The crop frame: inside the screenshot and not smaller than a few pixels. */
 export function normalizeCrop(x1, y1, x2, y2, W, H) {
   const x = clamp(Math.min(x1, x2), 0, W);
   const y = clamp(Math.min(y1, y2), 0, H);
@@ -324,7 +325,7 @@ export function normalizeCrop(x1, y1, x2, y2, W, H) {
   return w >= 8 && h >= 8 ? { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) } : null;
 }
 
-/** Готовый PNG: исходная картинка плюс фигуры, обрезанные по рамке. */
+/** The finished PNG: the original picture plus the shapes, cut by the frame. */
 export function exportPng(img, state, u) {
   const W = img.naturalWidth || img.width;
   const H = img.naturalHeight || img.height;

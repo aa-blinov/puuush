@@ -1,12 +1,12 @@
 'use strict';
 /**
- * Иконка трея на время записи: та же иконка с красной точкой.
+ * The tray icon for the time of a recording: the same icon with a red dot.
  *
  *     node scripts/make-tray-rec.cjs
  *
- * Рисуется один раз и лежит в assets/. Скрипт нужен, чтобы точку можно было
- * перерисовать, не открывая графический редактор: иконка трея должна
- * совпадать с остальными по форме, а не быть нарисованной заново.
+ * It is drawn once and lies in assets/. The script is needed, so that the dot
+ * can be redrawn without opening a graphics editor: the tray icon has to
+ * match the rest in shape, and not be drawn anew.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -40,14 +40,14 @@ function chunk(type, data) {
   return Buffer.concat([len, body, crc]);
 }
 
-/** Разбор PNG: только 8 бит на канал, RGBA. */
+/** PNG parsing: only 8 bits per channel, RGBA. */
 function decode(file) {
   const b = fs.readFileSync(file);
   const width = b.readUInt32BE(16);
   const height = b.readUInt32BE(20);
   const depth = b[24];
   const color = b[25];
-  if (depth !== 8 || color !== 6) throw new Error(file + ': нужен PNG 8 бит RGBA');
+  if (depth !== 8 || color !== 6) throw new Error(file + ': a PNG 8 bit RGBA is needed');
   let off = 8;
   const idat = [];
   while (off < b.length) {
@@ -89,7 +89,7 @@ function decode(file) {
   return { width, height, data: out };
 }
 
-/** Рисует точку с белым ободком, чтобы её было видно на любой панели. */
+/** Draws a dot with a white rim, so that it is visible on any panel. */
 function stampDot(img, color) {
   const { width, height, data } = img;
   const cx = width - width * 0.28;
@@ -137,7 +137,7 @@ function encode(img, file) {
   fs.writeFileSync(file, png);
 }
 
-// Красная точка: идёт запись.
+// A red dot: a recording is going.
 const busy = decode(path.join(ASSETS, 'tray.png'));
 stampDot(busy, [56, 132, 255]);
 encode(busy, path.join(ASSETS, 'tray-busy.png'));
@@ -146,14 +146,15 @@ const busyMono = decode(path.join(ASSETS, 'trayTemplate.png'));
 stampDot(busyMono, [0, 0, 0]);
 encode(busyMono, path.join(ASSETS, 'trayTemplate-busy.png'));
 
-// Цветной трей: красная точка.
+// The colored tray: a red dot.
 const color = decode(path.join(ASSETS, 'tray.png'));
 stampDot(color, [229, 72, 77]);
 encode(color, path.join(ASSETS, 'tray-rec.png'));
 
-// Шаблонный трей macOS: цвет заменяется системой, поэтому точка чёрная.
+// The macOS template tray: the color is replaced by the system, therefore the
+// dot is black.
 const mono = decode(path.join(ASSETS, 'trayTemplate.png'));
 stampDot(mono, [0, 0, 0]);
 encode(mono, path.join(ASSETS, 'trayTemplate-rec.png'));
 
-console.log('assets/tray-rec.png, tray-busy.png и их шаблоны готовы');
+console.log('assets/tray-rec.png, tray-busy.png and their templates are ready');

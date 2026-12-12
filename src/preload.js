@@ -2,13 +2,13 @@
 const { contextBridge, ipcRenderer, clipboard, webUtils } = require('electron');
 
 /**
- * Мост между renderer и main.
+ * The bridge between the renderer and main.
  *
- * contextIsolation включён, nodeIntegration выключен, поэтому renderer получает
- * ровно этот набор функций и никакого доступа к Node.
+ * contextIsolation is on and nodeIntegration is off, so the renderer gets
+ * exactly this set of functions and no access to Node at all.
  */
 contextBridge.exposeInMainWorld('puuush', {
-  // --- окно выбора области ---
+  // --- region picker window ---
   onFrame(cb) {
     ipcRenderer.on('puuush:frame', (_e, payload) => cb(payload));
   },
@@ -16,12 +16,12 @@ contextBridge.exposeInMainWorld('puuush', {
     ipcRenderer.send('puuush:region', rect);
   },
 
-  // --- буфер обмена ---
+  // --- clipboard ---
   copyText(text) {
     clipboard.writeText(String(text ?? ''));
   },
 
-  // --- настройки и история ---
+  // --- settings and history ---
   getSettings: () => ipcRenderer.invoke('puuush:get-settings'),
   brokenSettings: () => ipcRenderer.invoke('puuush:broken-settings'),
   saveSettings: (patch) => ipcRenderer.invoke('puuush:save-settings', patch),
@@ -37,14 +37,14 @@ shoot: (mode) => ipcRenderer.invoke('puuush:shoot', mode),
   reapplyHotkey: () => ipcRenderer.invoke('puuush:reapply-hotkey'),
   verifyServer: (cfg) => ipcRenderer.invoke('puuush:verify-server', cfg),
 
-  // --- файлы и загрузка ---
+  // --- files and upload ---
   chooseDir: () => ipcRenderer.invoke('puuush:choose-dir'),
 openShotsDir: () => ipcRenderer.invoke('puuush:open-shots-dir'),
   uploadFile: (filePath) => ipcRenderer.invoke('puuush:upload-file', filePath),
   uploadClipboardImage: () => ipcRenderer.invoke('puuush:upload-clipboard-image'),
   onProgress: (cb) => ipcRenderer.on('puuush:progress', (_e, payload) => cb(payload)),
 
-  /** Путь файла, который запилили в окно через drop. */
+  /** The path of a file dropped into the window. */
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file);
@@ -53,23 +53,24 @@ openShotsDir: () => ipcRenderer.invoke('puuush:open-shots-dir'),
     }
   },
 
-  // --- запись экрана ---
+  // --- screen recording ---
   startRecording: () => ipcRenderer.invoke('puuush:start-recording'),
   stopRecording: () => ipcRenderer.invoke('puuush:stop-recording'),
 
-  // --- локальная раздача ---
+  // --- local share ---
   lastLocal: () => ipcRenderer.invoke('puuush:last-local'),
 
-  // --- окно ---
+  // --- window ---
   closeSelf: () => ipcRenderer.invoke('puuush:close-self'),
   openExternal: (url) => ipcRenderer.invoke('puuush:open-external', url),
   platform: process.platform,
   /**
-   * Язык окна, синхронно.
+   * The window language, synchronously.
    *
-   * Язык нужен до первой отрисовки, иначе окно мигнёт чужой: человек увидит
-   * английский интерфейс вместо русского на долю секунды. Синхронный ответ
-   * стоит одну строку и происходит один раз за жизнь окна.
+   * The language is needed before the first paint, otherwise the window
+   * flashes the wrong one: the person sees an English interface instead of
+   * the Russian one for a fraction of a second. A synchronous reply costs
+   * one line and happens once in the life of the window.
    */
   lang: () => ipcRenderer.sendSync('puuush:lang'),
 });

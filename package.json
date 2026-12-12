@@ -4,7 +4,7 @@
   "engines": {
     "node": ">=22"
   },
-  "description": "Скриншот области -> загрузка -> ссылка в буфере обмена",
+  "description": "Screenshot a region -> upload -> link in the clipboard",
   "homepage": "https://github.com/aa-blinov/puuush",
   "main": "src/main.js",
   "author": {
@@ -89,7 +89,7 @@
       "category": "Utility",
       "icon": "assets/icon.png",
       "maintainer": "aa-blinov",
-      "synopsis": "Скриншот области и ссылка в буфере",
+      "synopsis": "Screenshot a region and the link in the clipboard",
       "syncDesktopName": true
     },
     "publish": [

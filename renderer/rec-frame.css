@@ -1,9 +1,10 @@
 /*
- * Рамка записи и плашка REC.
+ * The recording frame and the REC chip.
  *
- * Граница — danger кита (warning на паузе), плашка — поверхность с линией:
- * рамка исключена из захвата и видна только человеку, рядом с окнами в тех
- * же ролях темы, которая следует за системой.
+ * The border is the danger of the kit (warning on a pause), the chip is a
+ * surface with a line: the frame is excluded from the capture and is visible
+ * only to a person, next to the windows in the same roles of the theme that
+ * follows the system.
  */
 @import '@monos/ui/fonts.css';
 @import '@monos/ui/tokens.css';

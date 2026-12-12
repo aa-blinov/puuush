@@ -1,17 +1,19 @@
 'use strict';
 /**
- * Захват области экрана.
+ * Capturing a region of the screen.
  *
- * Скриншот берётся ДО появления окна выбора — иначе окно попадёт в кадр и мы
- * будем выбирать область на картинке, внутри которой это же окно. Дальше
- * показываем прозрачное полноэкранное окно с этим снимком, пользователь тянет
- * рамку, а мы режем исходный nativeImage, а не картинку из renderer.
+ * The screenshot is taken BEFORE the picker window appears — otherwise the
+ * window ends up in the frame and we pick a region on a picture that has
+ * this very window inside it. Then we show a transparent fullscreen window
+ * with that screenshot, the user drags the frame, and we cut the original
+ * nativeImage, not the picture from the renderer.
  *
- * Нативных модулей нет намеренно: иначе три отдельные сборки вместо одной.
+ * No native modules on purpose: otherwise three separate builds instead of one.
  *
- * Резка идёт в пикселях кадра, а не указателя. display.scaleFactor на части
- * систем врёт, поэтому масштаб берётся из фактического размера кадра (см.
- * grabDisplay): иначе снимок на Retina выходит вдвое меньше и не из того места.
+ * The cut is in the pixels of the frame, not of the pointer. display.scaleFactor
+ * lies on some systems, so the scale is taken from the actual size of the
+ * frame (see grabDisplay): otherwise a shot on Retina comes out half the
+ * size and from the wrong place.
  */
 
 const path = require('node:path');
@@ -20,16 +22,16 @@ const { desktopCapturer, screen, BrowserWindow, ipcMain } = require('electron');
 const { t, getLang } = require('./i18n');
 const store = require('./store');
 
-/** Экран, на котором сейчас курсор. */
+/** The display the cursor is on right now. */
 function displayUnderCursor() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 }
 
 /**
- * Желаемый размер снимка экрана в физических пикселях.
+ * The wanted size of the screenshot in physical pixels.
  *
- * С учётом масштаба Retina: на Retina кадр вдвое больше логического, и
- * нарезка из него даёт настоящее разрешение экрана.
+ * With the Retina scale taken into account: on Retina the frame is twice the
+ * logical size, and cutting out of it gives the real resolution of the screen.
  */
 function frameSize(display) {
   const scale = display.scaleFactor || 1;
@@ -40,19 +42,19 @@ function frameSize(display) {
 }
 
 /**
- * Снимок экрана в физических пикселях (с учётом масштаба Retina).
+ * A screenshot of the screen in physical pixels (with the Retina scale).
  *
- * `sources` передаются снаружи, чтобы набор экранов брался одним вызовом
- * desktopCapturer: каждый вызов стоит сотни миллисекунд, а экранов может
- * быть три.
+ * `sources` are passed in, so the set of screens is taken with one
+ * desktopCapturer call: each call costs hundreds of milliseconds, and there
+ * may be three screens.
  */
 async function grabDisplay(display, sources, used = new Set()) {
   if (!sources.length) throw new Error(t('capture.noDisplays'));
 
-  // Ищем именно тот экран, которому принадлежит источник. Раньше при
-  // несовпадении брался sources[0], то есть первый попавшийся: на двух
-  // мониторах окно выбора открывалось на одном экране, а резался снимок
-  // другого. Молча.
+  // We look for exactly the screen the source belongs to. On a mismatch the
+  // old code took sources[0], that is the first one that turned up: with two
+  // monitors the picker opened on one screen and the shot was cut from
+  // another. Silently.
   const src = matchSource(sources, display, used);
   if (!src) {
     const seen = sources.map((s) => s.display_id || t('capture.empty')).join(', ');
@@ -63,11 +65,12 @@ async function grabDisplay(display, sources, used = new Set()) {
   const image = src.thumbnail;
   if (!image || image.isEmpty()) throw new Error(t('capture.emptyShot'));
 
-  // Масштаб берём не из display.scaleFactor, а из фактического размера кадра.
-  // Запрашиваемый размер и пришедший совпадают не всегда: на Linux с
-  // дробным масштабированием, на мониторе без честного HiDPI или когда
-  // композитор ужимает кадр, Electron отдаёт другое число. Если считать по
-  // запрошенному, рамка вырежет не то место, и это не видно нигде.
+  // The scale is taken from the actual size of the frame, not from
+  // display.scaleFactor. The requested size and the received one do not
+  // always match: on Linux with fractional scaling, on a monitor without
+  // honest HiDPI, or when the compositor squeezes the frame, Electron hands
+  // over a different number. Counting by the requested one would cut the
+  // wrong place, and that is not visible anywhere.
   const got = image.getSize();
   const ratio = {
     x: got.width / (display.bounds.width || 1),
@@ -77,20 +80,20 @@ async function grabDisplay(display, sources, used = new Set()) {
 }
 
 /**
- * Какой источник принадлежит экрану.
+ * Which source belongs to the screen.
  *
- * display_id — самый надёжный признак, но на части систем он не совпадает с
- * тем, что отдаёт desktopCapturer: там в источнике лежит идентификатор окна,
- * а не экрана. Прежний код в таком случае просто падал, и на втором мониторе
- * снимок не работал вовсе.
+ * display_id is the most reliable sign, but on some systems it does not match
+ * what desktopCapturer hands over: there the source carries a window
+ * identifier, not a screen one. The old code simply crashed in that case, and
+ * on a second monitor the shot did not work at all.
  *
- * Поэтому признаков несколько, и проверяются они по убыванию надёжности:
- * идентификатор, имя экрана, пропорции сторон, и только потом — любой
- * свободный источник. Пропорции спасают случай, когда у двух экранов
- * одинаковое имя, а имя — случай, когда у экрана нет display_id вовсе.
+ * So there are several signs, and they are checked by decreasing reliability:
+ * identifier, screen name, aspect ratio, and only then — any free source.
+ * The ratio saves the case of two screens with the same name, and the name
+ * saves the case of a screen with no display_id at all.
  *
- * `used` не даёт отдать один источник двум экранам: иначе снимок второго
- * монитора оказался бы копией первого.
+ * `used` keeps one source from being handed to two screens: otherwise the
+ * shot of the second monitor would be a copy of the first.
  */
 function matchSource(sources, display, used) {
   const free = sources.filter((s) => !used.has(s));
@@ -112,13 +115,14 @@ function matchSource(sources, display, used) {
 }
 
 /**
- * Снимки всех экранов.
+ * Screenshots of all the screens.
  *
- * Все источники берутся одним вызовом desktopCapturer, если экраны
- * одинаковые: вызов стоит сотни миллисекунд, и на трёх мониторах три вызова
- * превращали нажатие в ожидание. Экраны разного размера делятся на группы по
- * размеру кадра, и на каждую группу приходится свой вызов: thumbnailSize у
- * источников общий, и при разных размерах кадр пришлось бы ужимать.
+ * All sources are taken with one desktopCapturer call if the screens are the
+ * same: a call costs hundreds of milliseconds, and on three monitors three
+ * calls turned a keypress into a wait. Screens of different sizes are split
+ * into groups by frame size, and each group needs its own call: thumbnailSize
+ * is shared by the sources, so with different sizes the frame would have to
+ * be squeezed.
  */
 async function grabAllDisplays() {
   const displays = screen.getAllDisplays();
@@ -143,19 +147,19 @@ async function grabAllDisplays() {
       out.push({ display, image, ratio });
     }
   }
-  // Порядок экранов важен для окна выбора: он такой же, как у операционной
-  // системы, и человек узнаёт свои мониторы.
+  // The order of the screens matters for the picker window: it is the same as
+  // the operating system's, and the user recognises their monitors.
   const order = new Map(displays.map((d, i) => [d.id, i]));
   out.sort((a, b) => (order.get(a.display.id) ?? 0) - (order.get(b.display.id) ?? 0));
   return out;
 }
 
 /**
- * Окно выбора области на одном экране.
+ * The region picker window on one screen.
  *
- * Окно не отдаёт результат сразу: оно сообщает координаты в своих
- * логических пикселях, а масштаб и рамку считает тот, кто открыл окно.
- * Так одно и то же окно годится и для обычного экрана, и для Retina.
+ * The window does not return the result at once: it reports the coordinates
+ * in its own logical pixels, and the opener computes the scale and the frame.
+ * That way the same window fits both an ordinary screen and a Retina one.
  */
 function openPicker(image, display) {
   const win = new BrowserWindow({
@@ -173,79 +177,85 @@ function openPicker(image, display) {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    // На macOS клик по неактивному окну только активирует его и до страницы
-    // не доходит. Без этого первая протяжка рамки молча не начинается. Опция
-    // описана только для macOS, поэтому в других системах её не передаём.
+    // On macOS a click on an inactive window only activates it and does not
+    // reach the page. Without this the first drag of the frame silently does
+    // not start. The option is described for macOS only, so we do not pass it
+    // on other systems.
     ...(process.platform === 'darwin' ? { acceptFirstMouse: true } : {}),
     show: false,
     backgroundColor: '#00000000',
     enableLargerThanScreen: true,
     webPreferences: {
-      // Не preload.js: окно выбора не должно видеть ключ и загрузку файлов.
+      // Not preload.js: the picker window must not see the key or the file
+      // upload.
       preload: path.join(__dirname, 'preload-overlay.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
 
-  // Окно без рамки и без изменения размера Windows подрезает по рабочей
-  // области: снизу не хватало высоты панели задач, и последние 48 точек
-  // экрана нельзя было выделить, а подложка не доходила до края. Размер
-  // ставим явно, признак «не изменяется» возвращаем сразу после этого.
+  // A frameless, non-resizable window is cut by Windows to the work area:
+  // the taskbar height was missing at the bottom, and the last 48 points of
+  // the screen could not be selected, and the backdrop did not reach the
+  // edge. We set the size explicitly and put the "not resizable" flag back
+  // right after that.
   try {
     win.setResizable(true);
     win.setBounds(display.bounds);
     win.setResizable(false);
   } catch (e) {
-    /* система не дала выставить точные границы, окно останется как есть */
+    /* the system did not allow exact bounds, the window stays as it is */
   }
 
   let offRegion = null;
   let guard = null;
   const offFrame = [];
 
-  // Файл, брошенный в окно, иначе превращает его в просмотр этого файла.
+  // A file dropped into the window turns it into a viewer of that file.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  // Закрытие окна любым путём снимает подписку: иначе слушатель остаётся
-  // висеть на канал и держит ссылку на мёртвое окно.
+  // Closing the window by any path removes the subscription: otherwise the
+  // listener keeps hanging on the channel and holds a reference to a dead
+  // window.
   win.once('closed', () => {
     if (offRegion) { offRegion(); offRegion = null; }
   });
 
-  // Выше всего, включая поверх полноэкранных приложений.
+  // Above everything, including on top of fullscreen applications.
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
-  // Ответ из окна выбора.
+  // The answer from the picker window.
   //
-  // Подписка делается на ipcMain, а не на webContents.ipc: главный процесс
-  // слушает канал у себя, а окно шлёт ответ через ipcRenderer.send. Прежний
-  // вариант слушал только webContents.ipc, а это другой канал, и ответ из
-  // окна не доходил никогда: окно висело до минуты, а потом закрывалось.
+  // The subscription is made on ipcMain, not on webContents.ipc: the main
+  // process listens to the channel itself, and the window sends its answer
+  // through ipcRenderer.send. The old variant listened only on
+  // webContents.ipc, which is a different channel, and the answer from the
+  // window never arrived: the window hung for a minute and then closed.
   offRegion = ipcMainOnce('puuush:region', (_e, rect) => {
     if (offRegion) offRegion();
     offRegion = null;
-    // Ответ пришёл из этого окна: снимаем выбор. Окно к этому моменту
-    // может быть уже уничтожено: другой экран успел выбрать область, и все
-    // окна закрываются одним махом.
+    // The answer came from this window: we drop the selection. The window
+    // may already be destroyed by now: another screen has picked a region,
+    // and all the windows close at once.
     if (win.isDestroyed()) return;
     win.emit('puuush:picked', rect || null);
   }, win.webContents.id);
 
-  // Любой исход, кроме ответа из окна выбора, обязан вызвать finish.
-  // Если loadFile упадёт или окно почему-то не покажется, промис иначе
-  // повиснет навсегда, флаг busy в main не сбросится, и хоткей перестанет
-  // работать до перезапуска — молча, без единого сообщения.
+  // Any outcome other than an answer from the picker window has to call
+  // finish. If loadFile fails or the window somehow does not show up, the
+  // promise would hang forever, the busy flag in main would not be cleared,
+  // and the hotkey would stop working until a restart — silently, without a
+  // single message.
   win.loadFile(path.join(__dirname, 'renderer', 'overlay.html')).catch((e) => {
     console.error(t('capture.windowNotLoaded'), e.message);
     win.emit('puuush:picked', null);
   });
 
-  // Страховка от окна, которое загрузилось, но не нарисовалось. Её нужно
-  // снимать, как только окно показалось: иначе выделение, которое тянут
-  // дольше минуты, исчезает, и Enter после этого не делает ничего.
+  // Insurance against a window that loaded but did not draw. It has to be
+  // removed as soon as the window is shown: otherwise a selection dragged
+  // for longer than a minute disappears, and Enter after that does nothing.
   guard = setTimeout(() => {
     console.error(t('capture.windowTimeout'));
     win.emit('puuush:picked', null);
@@ -255,35 +265,37 @@ function openPicker(image, display) {
   win.once('ready-to-show', () => {
     if (guard) { clearTimeout(guard); guard = null; }
     win.show();
-    // Фокус забирает только то окно, где стоит курсор: иначе на втором
-    // мониторе фокус уезжает, и первая протяжка начинается не там.
+    // Only the window the cursor is on takes the focus: otherwise the focus
+    // runs away on a second monitor, and the first drag starts in the wrong
+    // place.
     const focused = display.id === screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
     if (focused) {
       win.focus();
     }
     win.webContents.send('puuush:frame', {
-      // Подложка только показывается, режется оригинал. JPEG кодируется в
-      // разы быстрее PNG и весит в разы меньше: на 4K экране PNG в IPC давал
-      // секунду ожидания до появления окна.
+      // The backdrop is only shown, the original is cut. JPEG encodes many
+      // times faster than PNG and weighs many times less: on a 4K screen PNG
+      // in the IPC gave a second of waiting before the window appeared.
       dataUrl: 'data:image/jpeg;base64,' + image.toJPEG(85).toString('base64'),
       width: display.bounds.width,
       height: display.bounds.height,
-      // Верх рабочей области: под строкой меню на macOS и под верхней панелью
-      // на других системах. Подсказку и подпись размера ставим ниже него.
+      // The top of the work area: under the menu bar on macOS and under the
+      // top panel on other systems. The hint and the size label go below it.
       workTop: display.workArea.y - display.bounds.y,
-      // Язык окна едет вместе со снимком: окно открывается на секунды, и
-      // отдельный запрос за языком успел бы прийти позже, чем первый кадр.
+      // The window's language travels with the screenshot: the window opens
+      // for seconds, and a separate request for the language would have
+      // arrived later than the first frame.
       lang: getLang(),
       theme: store.getSettings().theme || 'system',
-      // Подсказку с клавишами показываем только окну с фокусом: на остальных
-      // экранах она обещала бы то, что клавиши там не делают.
+      // The hint with the keys is shown only to the focused window: on the
+      // other screens it would promise what the keys do not do there.
       focused,
     });
   });
 
   return {
     win,
-    /** Закрыть окно и снять все подписки. */
+    /** Close the window and remove all the subscriptions. */
     close() {
       if (guard) { clearTimeout(guard); guard = null; }
       if (offRegion) { offRegion(); offRegion = null; }
@@ -292,22 +304,23 @@ function openPicker(image, display) {
       try {
         win.destroy();
       } catch (e) {
-        // Окно могло закрыться между проверкой и вызовом: это не ошибка.
+        // The window could have closed between the check and the call: that
+        // is not an error.
       }
     },
   };
 }
 
 /**
- * Выбор области сразу на всех экранах.
+ * Picking a region on all the screens at once.
  *
- * Раньше окно открывалось только на том экране, где стоял курсор, и на втором
- * мониторе выбрать было нечего: человек тянул рамку там, где смотрит, а
- * приложение ждало её на другом экране.
+ * The window used to open only on the screen with the cursor, and on a second
+ * monitor there was nothing to pick: the user dragged the frame where they
+ * were looking, and the app waited for it on another screen.
  *
- * Теперь окно открывается на каждом экране, и выбор на любом из них
- * завершает выбор: остальные окна закрываются. Отмена (Esc) на любом экране
- * отменяет всё.
+ * Now the window opens on every screen, and a pick on any of them ends the
+ * picking: the other windows close. A cancel (Esc) on any screen cancels
+ * everything.
  *
  * @param {Array<{display:object, image:object, ratio:object}>} frames
  * @returns {Promise<{frame:object, rect:object}|null>}
@@ -330,9 +343,9 @@ function pickRegion(frames) {
       opener.win.on('puuush:picked', (rect) => {
         if (settled) return;
         if (!rect) return finish(null);
-        // Прямоугольник приходит в логических пикселях экрана, а резать надо
-        // в физических: на Retina это вдвое больше, и рамка вырезала бы
-        // половину.
+        // The rectangle comes in the logical pixels of the screen, and it
+        // has to be cut in the physical ones: on Retina that is twice as
+        // much, and the frame would cut half of it.
         const r = frame.ratio;
         finish({
           frame,
@@ -345,43 +358,45 @@ function pickRegion(frames) {
         });
       });
       opener.win.on('closed', () => {
-        // Окно закрыли извне: это отмена, как и Esc.
+        // The window was closed from outside: that is a cancel, like Esc.
         if (!settled) finish(null);
       });
     }
 
-    // Если экранов не оказалось совсем, ждать нечего.
+    // If there turned out to be no screens at all, there is nothing to wait
+    // for.
     if (!openers.length) finish(null);
   });
 }
 
 /**
- * Одноразовая подписка на ответ из окна выбора.
+ * A one-off subscription to the answer from the picker window.
  *
- * Подписаться на webContents по имени канала нельзя: ipcRenderer.send()
- * поднимает у webContents событие 'ipc-message', а не событие с именем канала.
- * Проверено замером на установленном Electron: из трёх способов
- * webContents.on('канал'), webContents.ipc.on('канал') и ipcMain.on('канал')
- * срабатывают только два последних. Прежний вариант тихо не срабатывал никогда:
- * Enter и Esc доходили, а finish() их не получал, окно висело, и флаг busy
- * оставался навсегда.
+ * Subscribing to webContents by channel name does not work: ipcRenderer.send()
+ * raises an 'ipc-message' event on webContents, not an event named after the
+ * channel. Checked by measuring on an installed Electron: of the three ways,
+ * webContents.on('channel'), webContents.ipc.on('channel') and
+ * ipcMain.on('channel'), only the last two fire. The old variant silently
+ * never fired: Enter and Esc did arrive, but finish() did not get them, the
+ * window hung, and the busy flag stayed forever.
  */
 function ipcMainOnce(channel, handler, senderId) {
   const wrapped = (event, payload) => {
-    // Ответ приходит от конкретного окна: чужое окно выбора не должно
-    // закрывать наш выбор. Сравнивается числовой id, а не объект окна.
+    // The answer comes from a specific window: someone else's picker window
+    // must not close our pick. The numeric id is compared, not the window
+    // object.
     //
-    // Раньше здесь стояло `event.sender !== win.webContents`, и когда окно
-    // успевало закрыться, обращение к webContents бросало «Object has been
-    // destroyed» прямо в обработчике IPC. Electron показывал из-за этого
-    // модальное окно ошибки поверх всего, и приложение выглядело упавшим.
-    // id отправителя не зависит от того, живо ли окно.
+    // There used to be `event.sender !== win.webContents` here, and when the
+    // window had time to close, the access to webContents threw "Object has
+    // been destroyed" right inside the IPC handler. Electron showed a modal
+    // error window over everything because of that, and the app looked
+    // crashed. The sender id does not depend on the window being alive.
     if (senderId !== undefined && event.sender.id !== senderId) return;
     try {
       handler(event, payload);
     } catch (e) {
-      // Ответ уже некому отдать: окно закрылось. Это не повод ронять
-      // главный процесс модальным окном.
+      // There is no one left to give the answer to: the window closed. That
+      // is no reason to take the main process down with a modal window.
       console.error(t('capture.pickHandlerFailed'), e && e.message ? e.message : e);
     }
   };
@@ -390,12 +405,13 @@ function ipcMainOnce(channel, handler, senderId) {
 }
 
 /**
- * Только выбор области, без снимка и файла.
+ * Only the region picking, without a screenshot and without a file.
  *
- * Нужен записи: рамка задаёт, что попадёт в видео, и сохранять ради этого
- * PNG никто не просил. Возвращаются экран и прямоугольник в логических
- * пикселях экрана: по ним кадр обрезается, а рамка записи встаёт ровно по
- * краю выбранной области.
+ * The recording needs it: the frame sets what goes into the video, and
+ * nobody asked for a PNG to be saved for that. What comes back is the screen
+ * and the rectangle in the logical pixels of the screen: the frame is cut by
+ * them, and the recording frame lands exactly on the edge of the picked
+ * region.
  */
 async function pickArea() {
   const frames = await grabAllDisplays();
@@ -415,9 +431,10 @@ async function pickArea() {
 }
 
 /**
- * Полный захват: снимок -> выбор области -> резанный PNG на диске.
+ * The whole capture: screenshot -> region pick -> cut PNG on disk.
  * @returns {Promise<{path:string, width:number, height:number, scale:number}|null>}
- *   scale в ответе — отношение физических пикселей кадра к логическим, см. grabDisplay.
+ *   scale in the answer is the ratio of the physical pixels of the frame to
+ *   the logical ones, see grabDisplay.
  */
 async function captureTo(dir) {
   const frames = await grabAllDisplays();
@@ -428,8 +445,8 @@ async function captureTo(dir) {
   const cut = frame.image.crop(rect);
   if (cut.isEmpty()) throw new Error(t('capture.emptyRegion'));
 
-  // С миллисекундами: имя с точностью до секунды перезаписывало предыдущий
-  // снимок, если второй успел сняться в ту же секунду.
+  // With milliseconds: a name precise to the second overwrote the previous
+  // shot, if the second one managed to be taken in the same second.
   const name = `shot-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
   const file = path.join(dir, name);
   fs.writeFileSync(file, cut.toPNG());

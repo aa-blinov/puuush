@@ -1,13 +1,13 @@
 'use strict';
 /**
- * Подпись запросов AWS Signature Version 4 и правила имён объекта S3.
+ * AWS Signature Version 4 request signing and the rules for S3 object names.
  *
- * Зависимостей нет намеренно: @aws-sdk/client-s3 тянет за собой десятки
- * мегабайт в собранный установщик, а PUT одного файла требует от подписи
- * только crypto.createHmac и аккуратной канонической формы.
+ * No dependencies on purpose: @aws-sdk/client-s3 drags tens of megabytes
+ * into the built installer, while a single file PUT only needs
+ * crypto.createHmac and a careful canonical form.
  *
- * Модуль ничего не знает ни об Electron, ни о словарях: он чистый, и тест
- * проверяет его на контрольном примере из документации AWS.
+ * The module knows nothing about Electron or the dictionaries: it is pure, and
+ * the test checks it against a reference example from the AWS documentation.
  */
 
 const crypto = require('node:crypto');
@@ -16,11 +16,11 @@ const sha256hex = (data) => crypto.createHash('sha256').update(data).digest('hex
 const hmacBuf = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
 
 /**
- * Ключ подписи запроса.
+ * The request signing key.
  *
- * Цепочка из документации AWS: секрет -> дата -> регион -> сервис ->
- * «aws4_request». Ошибка на любом звене даёт неверную подпись целиком,
- * поэтому цепочка не раскладывается на настройки.
+ * The chain from the AWS documentation: secret -> date -> region -> service ->
+ * "aws4_request". A mistake in any link makes the whole signature wrong, so
+ * the chain is not broken up into settings.
  */
 function signingKey(secretKey, dateStamp, region, service) {
   let key = Buffer.from('AWS4' + secretKey, 'utf8');
@@ -31,10 +31,11 @@ function signingKey(secretKey, dateStamp, region, service) {
 }
 
 /**
- * Кодирование пути по правилам S3.
+ * Path encoding by the S3 rules.
  *
- * encodeURIComponent не кодирует !'()* — SigV4 требует кодировать и их.
- * Слэши целы: кодируются сегменты между ними, а не весь путь.
+ * encodeURIComponent does not encode !'()* — SigV4 requires encoding those
+ * too. Slashes stay whole: the segments between them are encoded, not the
+ * whole path.
  */
 function uriEncode(text, keepSlashes = true) {
   const enc = (s) =>
@@ -47,23 +48,24 @@ function uriEncode(text, keepSlashes = true) {
 }
 
 /**
- * Время подписи: 20261119T063000Z. Секунды обязательны, доли запрещены.
+ * The signing time: 20261119T063000Z. Seconds are mandatory, fractions are not.
  */
 function amzDate(date = new Date()) {
   return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 }
 
 /**
- * Заголовки подписанного запроса SigV4.
+ * The headers of a SigV4-signed request.
  *
- * Возвращает то, что нужно добавить к запросу: x-amz-date,
- * x-amz-content-sha256 (для S3 он обязателен), Host и Authorization.
- * Секрет никуда не пишется: в заголовке только подпись, поэтому ключ
- * не попадает ни в ссылку, ни в лог прокси перед бакетом.
+ * Returns what has to be added to the request: x-amz-date,
+ * x-amz-content-sha256 (mandatory for S3), Host and Authorization.
+ * The secret is never written anywhere: the header carries only the
+ * signature, so the key ends up neither in the link nor in the log of a proxy
+ * in front of the bucket.
  *
- * payloadHash — либо sha256 тела в hex, либо «UNSIGNED-PAYLOAD» для
- * большого файла, уходящего потоком: хеш тела, которое не читается
- * целиком, посчитать нельзя, и S3 разрешает так подписывать запросы.
+ * payloadHash is either the sha256 of the body in hex, or "UNSIGNED-PAYLOAD"
+ * for a big file that goes as a stream: the hash of a body that is not read
+ * whole cannot be computed, and S3 allows signing requests that way.
  */
 function signedHeaders({
   method,
@@ -81,12 +83,12 @@ function signedHeaders({
   const now = date ? amzDate(date) : amzDate();
   const dateStamp = now.slice(0, 8);
 
-  // Канонические заголовки: строчные имена, отсортированные, без пробелов
-  // вокруг двоеточия. Host берётся из адреса ровно в том виде, в каком его
-  // пошлёт http-клиент: порт в нём, если он нестандартный.
+  // Canonical headers: lowercase names, sorted, no spaces around the colon.
+  // Host is taken from the address exactly as the http client will send it:
+  // with the port in it, if the port is not standard.
   const canon = { host: u.host };
   if (contentType) canon['content-type'] = contentType;
-  // S3 требует подписанный заголовок хеша тела; у других сервисов его нет.
+  // S3 requires a signed body hash header; other services do not have one.
   if (service === 's3') canon['x-amz-content-sha256'] = payloadHash;
   canon['x-amz-date'] = now;
   for (const [name, value] of Object.entries(extraHeaders || {})) {
@@ -97,8 +99,8 @@ function signedHeaders({
   const canonicalHeaders = names.map((n) => `${n}:${String(canon[n]).trim()}\n`).join('');
   const signedList = names.join(';');
 
-  // Параметры адреса сортируются по имени: подпись не должна зависеть
-  // от того, в каком порядке их собрал клиент.
+  // The address parameters are sorted by name: the signature must not depend
+  // on the order in which the client assembled them.
   const params = [];
   for (const [k, v] of u.searchParams.entries()) {
     params.push([uriEncode(k, false), uriEncode(v, false)]);
@@ -135,11 +137,11 @@ function signedHeaders({
 }
 
 /**
- * Ключ объекта в бакете: дата, случайный хвост и само имя.
+ * The object key in the bucket: the date, a random tail and the name itself.
  *
- * Датированная папка держит бакет обозримым, случайные 8 знаков не дают
- * двум файлам с одинаковым именем перезаписать друг друга: имя после
- * транслитерации совпадает у двух разных снимков легко.
+ * The dated folder keeps the bucket browsable, and the random 8 characters
+ * stop two files with the same name from overwriting each other: the name
+ * after transliteration easily matches for two different shots.
  */
 function objectKey(safeName, { now = new Date(), rand = null } = {}) {
   const iso = now.toISOString().slice(0, 7); // 2026-11
@@ -147,17 +149,17 @@ function objectKey(safeName, { now = new Date(), rand = null } = {}) {
   return `${iso}/${tail}-${safeName}`;
 }
 
-/** Публичный адрес файла: база без хвостового слэша плюс ключ. */
+/** The public address of a file: the base without a trailing slash plus the key. */
 function publicUrl(publicBase, key) {
   return `${String(publicBase).replace(/\/+$/, '')}/${key}`;
 }
 
 /**
- * Тип содержимого по расширению.
+ * The content type by extension.
  *
- * Именно он решает, откроется ли ссылка картинкой в браузере: без
- * Content-Type S3 отдаёт application/octet-stream, и браузер качает
- * файл вместо того, чтобы показать его.
+ * It is what decides whether the link opens as a picture in the browser:
+ * without Content-Type S3 serves application/octet-stream, and the browser
+ * downloads the file instead of showing it.
  */
 function contentTypeFor(file) {
   const ext = String(file).toLowerCase().match(/\.([a-z0-9]+)$/);

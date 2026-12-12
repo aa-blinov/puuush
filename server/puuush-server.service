@@ -1,5 +1,5 @@
 [Unit]
-Description=puuush server — приём файлов от клиента puuush
+Description=puuush server — receives files from the puuush client
 Documentation=https://github.com/aa-blinov/puuush/tree/main/server
 After=network-online.target
 Wants=network-online.target
@@ -14,8 +14,9 @@ Environment=PUUUSH_CONFIG=/srv/puuush-server/config.json
 Restart=on-failure
 RestartSec=3
 
-# Слушаем 0.0.0.0, потому что к нам стучится Caddy из контейнера edge, а он
-# приходит с адреса сети 172.40.0.0/24. Открыт ровно один порт в ufw.
+# We listen on 0.0.0.0, because Caddy from the edge container knocks on us,
+# and it comes from an address of the network 172.40.0.0/24. Exactly one port
+# is open in ufw.
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

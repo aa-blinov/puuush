@@ -1,12 +1,12 @@
 /**
- * Запись горячей клавиши.
+ * Hotkey entry.
  *
- * Нажатые клавиши приходят событием, а хранятся строкой вида
- * "CommandOrControl+Shift+K". Здесь обе половины этого дела живут: разбор
- * события в строку и показ строки так, как её записывают в этой системе.
+ * The pressed keys arrive as an event and are stored as a string of the form
+ * "CommandOrControl+Shift+K". Both halves of that job live here: turning the
+ * event into a string, and showing the string the way this system writes it.
  *
- * Вынесено отдельно от окна, потому что это чистые функции: их можно
- * проверить без Electron.
+ * Kept apart from the window because these are pure functions: they can be
+ * checked without Electron.
  */
 
 export const MAC_SYMBOL = {
@@ -16,9 +16,9 @@ export const MAC_SYMBOL = {
 };
 
 /**
- * На Windows и Linux человек символы ⌘ ⌥ ⇧ не узнает, поэтому там остаются
- * слова: Ctrl+Alt+K. Человек не должен гадать, во что превратится
- * CommandOrControl.
+ * On Windows and Linux the person does not know the symbols ⌘ ⌥ ⇧, so the
+ * words stay there: Ctrl+Alt+K. Nobody should have to guess what
+ * CommandOrControl turns into.
  */
 export const WORD_NAME = {
   CommandOrControl: 'Ctrl', CmdOrCtrl: 'Ctrl', Control: 'Ctrl', Ctrl: 'Ctrl',
@@ -26,9 +26,9 @@ export const WORD_NAME = {
   Shift: 'Shift', Space: 'Space', Backspace: 'Backspace',
 };
 
-// Имена клавиш Electron по event.code. Фиксированные имена, а не event.key:
-// на русской раскладке key даёт «Ы» вместо S, с Shift — «!» вместо 1, на macOS
-// с Option — «ß», и Electron такой акселератор не принимает.
+// Electron key names by event.code. Fixed names, not event.key: on a Russian
+// layout key gives "Ы" instead of S, with Shift "!" instead of 1, on macOS
+// with Option "ß", and Electron does not accept such an accelerator.
 const CODE_NAME = {
   ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
   Space: 'Space', Enter: 'Return', Escape: 'Escape', Tab: 'Tab',
@@ -36,7 +36,8 @@ const CODE_NAME = {
   End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
   Minus: '-', Equal: '=', Backquote: '`', BracketLeft: '[', BracketRight: ']',
   Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/',
-  // «+» в акселераторе только с цифровой клавиатуры, иначе он делит части.
+  // "+" in an accelerator only from the numeric keypad, otherwise it splits
+  // the parts.
   NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult',
   NumpadDivide: 'numdiv', NumpadDecimal: 'numdec',
 };
@@ -51,10 +52,10 @@ function nameFromCode(code) {
 }
 
 /**
- * Событие нажатия в строку комбинации.
+ * A key press into a combination string.
  *
- * Возвращает null, если нажат сам модификатор или клавиша, которой нет в
- * акселераторах Electron: такое нажатие игнорируется.
+ * Returns null if the modifier itself is held down, or a key that is not in
+ * the Electron accelerators: such a press is ignored.
  */
 export function keyFromEvent(event) {
   const key = nameFromCode(event.code);
@@ -68,7 +69,7 @@ export function keyFromEvent(event) {
   return parts.join('+');
 }
 
-/** Комбинация так, как её записывают в этой системе. */
+/** The combination the way this system writes it. */
 export function prettyCombo(combo, isMac) {
   return String(combo || '')
     .split('+')

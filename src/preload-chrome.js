@@ -1,9 +1,10 @@
 'use strict';
 /**
- * Мост для рамки и панели записи.
+ * The bridge for the recording frame and panel.
  *
- * Ни ключа, ни адреса сервера, ни доступа к файлам: окнам записи нужно ровно
- * три вещи — узнать состояние, попросить паузу или остановку и узнать язык.
+ * Neither the key, nor the server address, nor file access: the recording
+ * windows need exactly three things — read the state, ask for a pause or a
+ * stop, and read the language.
  */
 const { contextBridge, ipcRenderer } = require('electron');
 

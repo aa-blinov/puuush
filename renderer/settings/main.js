@@ -1,14 +1,15 @@
 /**
- * Окно настроек.
+ * The settings window.
  *
- * Тема следует за системой без скрипта: data-mode="system" на <html> кит
- * переключает сам, через prefers-color-scheme, ещё до первой отрисовки.
+ * The theme follows the system without a script: data-mode="system" on <html>
+ * the kit switches itself, through prefers-color-scheme, before the first
+ * paint.
  */
 import '../shared/app.css';
 import { setLang } from '../shared/i18n.js';
 import App from './App.svelte';
 
-// Язык ставится до отрисовки: окно не должно мигнуть по-английски.
+// The language is set before the paint: the window must not flash in English.
 setLang(window.puuush.lang());
 
 const app = new App({ target: document.getElementById('app') });

@@ -1,11 +1,11 @@
 'use strict';
 /**
- * Проверка полного пути записи: запись экрана со звуком -> файл на диске ->
- * загрузка на свой сервер -> рабочая ссылка.
+ * A check of the whole recording path: a screen recording with sound -> a
+ * file on the disk -> an upload to the own server -> a working link.
  *
- * Запись и загрузка проверяются вместе, потому что по отдельности они ничего
- * не говорят: файл может записаться и не уйти, а ссылка может появиться и не
- * отдавать файл.
+ * The recording and the upload are checked together, because separately they
+ * say nothing: the file can be recorded and not go anywhere, and a link can
+ * appear and not serve the file.
  *
  *     npm run test:electron
  */
@@ -19,17 +19,17 @@ require('./fake-media.cjs');
 const SRC = path.join(__dirname, '..', '..', 'src');
 app.on('window-all-closed', () => {});
 process.on('unhandledRejection', (e) => {
-  console.error('  ПРОВАЛ необработанная ошибка: ' + (e && e.stack ? e.stack : e));
+  console.error('  FAIL unhandled error: ' + (e && e.stack ? e.stack : e));
   process.exit(1);
 });
 setTimeout(() => {
-  console.error('  ПРОВАЛ: проверка не уложилась в две минуты');
+  console.error('  FAIL: the check did not fit into two minutes');
   process.exit(1);
 }, 120000).unref?.();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Раздача файлов, как её делает Caddy на настоящей машине. */
+/** The serving of files, as Caddy does it on a real machine. */
 function startCaddy(media) {
   const server = http.createServer((req, res) => {
     const m = /^\/f\/([0-9a-f]{24})\/([^/]+)$/.exec(req.url);
@@ -63,7 +63,7 @@ function startCaddy(media) {
 app.whenReady().then(async () => {
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-rec-e2e-'));
   app.setPath('userData', ud);
-  // Снимки и записи проверок не должны попадать в настоящую папку «Изображения».
+  // The screenshots and recordings of the checks must not get into the real "Pictures" folder.
   app.setPath('pictures', path.join(app.getPath('userData'), 'Pictures'));
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-srv-'));
@@ -103,15 +103,15 @@ app.whenReady().then(async () => {
   const result = await Promise.race([done, sleep(20000).then(() => null)]);
 
   const ok = stopped && stopped.size > 0 && fs.existsSync(stopped.path);
-  console.log(`  ${ok ? 'ОК  ' : 'ПРОВАЛ'} запись экрана: ${ok ? stopped.size + ' байт' : 'файла нет'}`);
+  console.log(`  ${ok ? 'OK  ' : 'FAIL'} the screen recording: ${ok ? stopped.size + ' bytes' : 'no file'}`);
 
   let webm = false;
   if (ok) webm = fs.readFileSync(stopped.path).slice(0, 4).toString('hex') === '1a45dfa3';
-  console.log(`  ${webm ? 'ОК  ' : 'ПРОВАЛ'} запись в формате WebM`);
+  console.log(`  ${webm ? 'OK  ' : 'FAIL'} the recording is in the WebM format`);
 
   let sound = false;
   if (ok) sound = fs.readFileSync(stopped.path).includes(Buffer.from('Opus'));
-  console.log(`  ${sound ? 'ОК  ' : 'ПРОВАЛ'} в записи есть звуковая дорожка`);
+  console.log(`  ${sound ? 'OK  ' : 'FAIL'} there is a sound track in the recording`);
 
   let uploaded = false;
   let linked = false;
@@ -122,12 +122,12 @@ app.whenReady().then(async () => {
       own: { base_url: api, write_key: 'k'.repeat(32) },
     });
     uploaded = !!r.url;
-    console.log(`  ${uploaded ? 'ОК  ' : 'ПРОВАЛ'} запись ушла на сервер за ${Date.now() - t0} мс`);
+    console.log(`  ${uploaded ? 'OK  ' : 'FAIL'} the recording went to the server in ${Date.now() - t0} ms`);
     if (uploaded) {
       const got = await fetch(r.url);
       const buf = Buffer.from(await got.arrayBuffer());
       linked = got.status === 200 && buf.length === stopped.size;
-      console.log(`  ${linked ? 'ОК  ' : 'ПРОВАЛ'} ссылка отдаёт запись целиком: ${buf.length} байт`);
+      console.log(`  ${linked ? 'OK  ' : 'FAIL'} the link serves the recording whole: ${buf.length} bytes`);
     }
   }
 

@@ -1,14 +1,15 @@
 'use strict';
 /**
- * Язык главного процесса.
+ * The language of the main process.
  *
- * Слова лежат в src/locales/*.json, и читают их два разных мира: главный
- * процесс (этот файл) и окна интерфейса (renderer/shared/i18n.js). Одна копия
- * словарей на оба, иначе строка про «буфер занят» появится в двух местах и
- * разъедется.
+ * The words live in src/locales/*.json, and two different worlds read them:
+ * the main process (this file) and the interface windows
+ * (renderer/shared/i18n.js). One copy of the dictionaries for both, otherwise
+ * a line about "the buffer is busy" would appear in two places and drift
+ * apart.
  *
- * Язык по умолчанию английский. Русский включается человеком в настройках, и
- * выбор лежит в settings.json рядом с остальными.
+ * The default language is English. Russian is switched on by the person in
+ * the settings, and the choice lies in settings.json next to the rest.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,15 +23,15 @@ for (const lang of LANGS) {
   try {
     dicts[lang] = JSON.parse(fs.readFileSync(path.join(DIR, `${lang}.json`), 'utf8'));
   } catch (e) {
-    // Словарей нет: приложение всё равно должно запуститься и показать
-    // ключи вместо текста, а не упасть на чтении файла.
+    // There are no dictionaries: the app must still start and show keys
+    // instead of text, not fall over on reading the file.
     dicts[lang] = {};
   }
 }
 
 let current = DEFAULT_LANG;
 
-/** Переключает язык. Возвращает тот, который действительно включился. */
+/** Switches the language. Returns the one that actually took effect. */
 function setLang(lang) {
   current = LANGS.includes(lang) ? lang : DEFAULT_LANG;
   return current;
@@ -41,10 +42,10 @@ function getLang() {
 }
 
 /**
- * Строка по ключу.
+ * A string by key.
  *
- * Неизвестный ключ возвращается как есть: это видно сразу, и копию текста
- * видно в интерфейсе, а не пустое место.
+ * An unknown key is returned as is: it is visible at once, and a copy of the
+ * text is visible in the interface, not an empty place.
  */
 function t(key, vars) {
   const dict = dicts[current] || dicts[DEFAULT_LANG] || {};

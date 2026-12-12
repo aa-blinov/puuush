@@ -6,19 +6,20 @@ import { dirname, resolve } from 'node:path';
 const root = dirname(fileURLToPath(import.meta.url));
 
 /**
- * Сборка всех окон интерфейса: настроек, выбора области и записи.
+ * The build of all the interface windows: the settings, the region picker and
+ * the recording.
  *
- * Исходники ок лежат в renderer/, собранные файлы — в src/renderer/ рядом с
- * главным процессом: electron-builder берёт каталог src целиком, и в
- * приложение попадает ровно то, что здесь собрано.
+ * The sources live in renderer/, the built files in src/renderer/ next to the
+ * main process: electron-builder takes the whole src directory, and exactly
+ * what is built here goes into the application.
  *
- * base: './' обязателен: окна открываются через loadFile, то есть по
- * file://, и абсолютные пути к сборке не разрешились бы.
+ * base: './' is required: the windows are opened through loadFile, that is,
+ * over file://, and absolute paths to the build would not resolve.
  */
 export default defineConfig({
-  // Корень сборки — каталог исходников интерфейса. Благодаря этому
-  // renderer/settings.html собирается в src/renderer/settings.html, а не в
-  // src/renderer/renderer/settings.html.
+  // The root of the build is the directory of the interface sources. Thanks
+  // to this renderer/settings.html is built into src/renderer/settings.html,
+  // and not into src/renderer/renderer/settings.html.
   root: resolve(root, 'renderer'),
   base: './',
   plugins: [svelte()],
@@ -27,8 +28,8 @@ export default defineConfig({
     emptyOutDir: true,
     assetsDir: 'assets',
     target: 'chrome120',
-    // Ни один файл не встраивается в CSS как data:. Шрифты остаются
-    // файлами, и политика безопасности окна может запрещать data: целиком.
+    // No file is inlined into the CSS as a data:. The fonts stay files, and
+    // the security policy of the window can forbid data: altogether.
     assetsInlineLimit: 0,
     rollupOptions: {
       input: {
@@ -37,8 +38,8 @@ export default defineConfig({
         overlay: resolve(root, 'renderer/overlay.html'),
         editor: resolve(root, 'renderer/editor.html'),
         recorder: resolve(root, 'renderer/recorder/recorder.html'),
-        // Рамка на записываемом экране и панель с таймером: два маленьких
-        // окна, без которых запись шла бы невидимо.
+        // The frame on the recorded screen and the panel with the timer: two
+        // small windows, without which the recording would run unseen.
         recFrame: resolve(root, 'renderer/rec-frame.html'),
         recPanel: resolve(root, 'renderer/rec-panel.html'),
       },

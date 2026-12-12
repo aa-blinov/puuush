@@ -1,17 +1,19 @@
 FROM node:22-alpine
 
-# Без зависимостей: сервер на голом node:http, npm install не нужен.
+# No dependencies: the server runs on bare node:http, npm install is not needed.
 WORKDIR /app
 COPY index.js ./
 
-# Конфиг с ключом и каталог с файлами монтируются снаружи, в образ не попадают.
+# The config with the key and the directory with the files are mounted from
+# outside, they do not get into the image.
 ENV PUUUSH_CONFIG=/srv/puuush-server/config.json
 RUN mkdir -p /srv/media && chown node:node /srv/media
 
 USER node
 EXPOSE 8099
 
-# Порт 8099 зашит. Если поменять port в config.json, проверка здоровья начнёт врать.
+# Port 8099 is hardcoded. If you change port in config.json, the health check
+# starts to lie.
 HEALTHCHECK --interval=30s --timeout=5s \
   CMD wget -q -O /dev/null http://127.0.0.1:8099/v1/health || exit 1
 

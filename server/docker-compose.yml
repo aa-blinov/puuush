@@ -1,5 +1,6 @@
-# Сервер puuush в контейнере. Запуск: docker compose up -d --build
-# Порт слушает только localhost. Наружу его отдаёт reverse proxy с HTTPS (см. README).
+# The puuush server in a container. Start: docker compose up -d --build
+# The port listens on localhost only. Outwards it is handed over by a reverse
+# proxy with HTTPS (see the README).
 services:
   puuush-server:
     build: .
@@ -7,7 +8,7 @@ services:
     ports:
       - "127.0.0.1:8099:8099"
     volumes:
-      # конфиг с write_key, только чтение
+      # the config with the write_key, read only
       - ./config.json:/srv/puuush-server/config.json:ro
-      # файлы: пишет сервер, читает Caddy с хоста
+      # the files: written by the server, read by Caddy from the host
       - ./media:/srv/media

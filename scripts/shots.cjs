@@ -1,11 +1,11 @@
 'use strict';
 /**
- * Скриншоты интерфейса для README.
+ * Screenshots of the interface for the README.
  *
- * Окна настоящие: собранный интерфейс из src/renderer, настоящий Chromium,
- * настоящая тема кита. Данные подставляет заглушка моста (scripts/shots-
- * preload.cjs), чтобы снимок не зависел от того, что лежит в каталоге
- * пользователя.
+ * The windows are real: the built interface from src/renderer, a real
+ * Chromium, a real dark theme. The data is fed by a stub of the bridge
+ * (scripts/shots-preload.cjs), so that the shot does not depend on what lies
+ * in the directory of the user.
  *
  *     npm run shots
  */
@@ -16,13 +16,14 @@ const { app, BrowserWindow, ipcMain, nativeTheme, screen } = require('electron')
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'docs');
-/** Картинки сайта: те же окна, но в том виде, в каком их видит человек. */
+/** The pictures of the site: the same windows, but in the form a person sees them. */
 const SITE_MEDIA = path.join(ROOT, 'site', 'media');
 const RENDERER = path.join(ROOT, 'src', 'renderer');
 const PRELOAD = path.join(__dirname, 'shots-preload.cjs');
 const OVERLAY_PRELOAD = path.join(__dirname, 'shots-overlay-preload.cjs');
 
-// Подписи хостингов переводит окно: главному процессу нужны только имена.
+// The window translates the labels of the hosts: the main process needs only
+// the names.
 const MB = 1024 * 1024;
 const HOSTS = [
   { name: 'x0', temp: true, max: 512 * MB },
@@ -36,18 +37,23 @@ const DISPLAYS = [
   { id: '2', name: 'Studio Display', width: 2560, height: 1440, scaleFactor: 1, primary: false, index: 2 },
 ];
 
-/** Состояние, из которого снимают окно настроек. */
+/**
+ * The state the settings window is shot in.
+ *
+ * The hotkeys are the real defaults of the application, so that the picture
+ * does not show a combination that no longer exists.
+ */
 const SETTINGS = {
   hotkey: 'CommandOrControl+Shift+S',
-  imageHotkey: 'CommandOrControl+Alt+S',
-  recordHotkey: 'CommandOrControl+Shift+R',
+  imageHotkey: 'CommandOrControl+Shift+P',
+  recordHotkey: 'CommandOrControl+Shift+M',
   recordMicrophone: true,
   recordSystemAudio: true,
   recordScreen: 'cursor',
   recordTarget: 'cloud',
   recordMicGain: 1,
   host: 'own',
-  own: { base_url: 'https://media.example.com', write_key: 'секретный-ключ' },
+  own: { base_url: 'https://media.example.com', write_key: 'secret-key' },
   openAfterUpload: false,
   keepLocalCopy: true,
   saveDir: '',
@@ -57,8 +63,9 @@ const SETTINGS = {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-shots-'));
 
 /**
- * Ход работы пишется в файл: stdout у Electron при запуске из консоли
- * буферизуется, и при аварии сообщение теряется вместе с процессом.
+ * The progress of the work is written into a file: the stdout of Electron is
+ * buffered when it is started from a console, and on a crash the message is
+ * lost together with the process.
  */
 const LOG = path.join(tmp, 'shots.log');
 fs.writeFileSync(LOG, '');
@@ -67,9 +74,9 @@ const step = (message) => {
   console.log(message);
 };
 
-/** Состояние, которое отдаёт окну заглушка моста. */
+/** The state that the window gets from the stub of the bridge. */
 let state = { settings: {}, hosts: [], history: [], displays: DISPLAYS };
-/** Снимок экрана для окна выбора области. */
+/** A screenshot of the screen for the region picker window. */
 let frame = { dataUrl: '', width: 0, height: 0 };
 
 function wait(ms) {
@@ -77,9 +84,9 @@ function wait(ms) {
 }
 
 /**
- * capturePage иногда отвечает UnknownVizError, когда Chromium как раз
- * перестраивает поверхность после изменения размера. Это не повод ронять
- * снимки README: несколько коротких повторов забирают готовый кадр.
+ * capturePage sometimes answers UnknownVizError, when Chromium is just
+ * rebuilding the surface after a size change. That is no reason to bring down
+ * the shots of the README: a few short retries take the ready frame.
  */
 async function capturePage(win) {
   let last = null;
@@ -95,12 +102,12 @@ async function capturePage(win) {
 }
 
 /**
- * Окно настроек.
+ * The settings window.
  *
- * Для README снимок идёт целиком: сначала открываем окно узким, потом
- * расширяем по содержимому, чтобы в кадр попал весь список. Для сайта окно
- * остаётся таким, какое оно есть: 720 на 700, и видно ровно то, что видит
- * человек, открывший настройки.
+ * For the README the shot goes whole: first we open the window narrow, then
+ * we widen it by the content, so that the whole list gets into the frame. For
+ * the site the window stays as it is: 720 by 700, and exactly what is visible
+ * to a person who opened the settings is visible.
  */
 async function shotSettings(name, next, opts = {}) {
   const dir = opts.dir || OUT;
@@ -128,7 +135,7 @@ async function shotSettings(name, next, opts = {}) {
     if (level >= 2) errors.push(String(message));
   });
 
-  step(`  ${name}: грузим окно`);
+  step(`  ${name}: loading the window`);
   await win.loadFile(path.join(RENDERER, 'settings.html'));
   await wait(700);
 
@@ -138,17 +145,18 @@ async function shotSettings(name, next, opts = {}) {
     );
     win.setBounds({ width: 720, height: Math.min(height, 4000) });
     await wait(400);
-    // Полоса прокрутки в кадре — мусор: на снимке нужен весь список, а окно
-    // в приложении всё равно прокручивается.
+    // The scrollbar in the frame is rubbish: on the shot the whole list is
+    // needed, and the window in the app is scrolled anyway.
     await win.webContents.executeJavaScript(
       "document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';"
     );
     await wait(150);
   }
 
-  // Снимок одного раздела: окно целиком, а потом кадр режется по границам
-  // раздела. Прокрутка для этого не годится: capturePage снимает видимую
-  // часть, и при скрытом окне она остаётся в начале страницы.
+  // A shot of one section: the window whole, and then the frame is cut along
+  // the borders of the section. Scrolling is no good for this: capturePage
+  // takes the visible part, and with a hidden window it stays at the
+  // beginning of the page.
   let crop = null;
   if (opts.section) {
     crop = await win.webContents.executeJavaScript(
@@ -182,15 +190,16 @@ async function shotSettings(name, next, opts = {}) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, name), image.toPNG());
   win.destroy();
-  if (errors.length) step(`  ОШИБКИ КОНСОЛИ (${name}): ${errors.join(' | ')}`);
-  else step(`  ${name}: готово`);
+  if (errors.length) step(`  CONSOLE ERRORS (${name}): ${errors.join(' | ')}`);
+  else step(`  ${name}: done`);
 }
 
 /**
- * Окно выбора области.
+ * The region picker window.
  *
- * Подложкой служит снимок настоящего окна с кодом: так видно, что рамка
- * выделяет область на чужом экране, а не на пустом листе.
+ * The background is a shot of a real window with code: that way it is visible
+ * that the frame picks out an area on somebody else's screen, and not on a
+ * blank sheet.
  */
 async function shotOverlay(opts = {}) {
   const dir = opts.dir || OUT;
@@ -238,8 +247,8 @@ async function shotOverlay(opts = {}) {
   await win.loadFile(path.join(RENDERER, 'overlay.html'));
   await wait(600);
 
-  // Протяжка рамки: те же координаты, что и в прежнем снимке, чтобы кадр
-  // остался узнаваемым.
+  // Dragging the frame: the same coordinates as in the earlier shot, so that
+  // the frame stays recognizable.
   await win.webContents.executeJavaScript(`
     (function () {
       var img = document.querySelector('img.shot');
@@ -254,11 +263,11 @@ async function shotOverlay(opts = {}) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, name), image.toPNG());
   win.destroy();
-  if (errors.length) step(`  ОШИБКИ КОНСОЛИ (ui-overlay.png): ${errors.join(' | ')}`);
-  else step('  ui-overlay.png: готово');
+  if (errors.length) step(`  CONSOLE ERRORS (ui-overlay.png): ${errors.join(' | ')}`);
+  else step('  ui-overlay.png: done');
 }
 
-/** Рабочий стол подложки: страница с кодом, как её видит человек. */
+/** The desktop of the background: a page with code, as a person sees it. */
 function writeDesktop() {
   const lines = [
     ['const host = cfg.host || \'auto\';', 'keyword'],
@@ -267,7 +276,7 @@ function writeDesktop() {
     ['  const url = await uploadTo(h, filePath);', 'plain'],
     ['  if (await verify(url, size, filePath)) return { url, host: h.name };', 'plain'],
     ['}', 'keyword'],
-    ["throw new Error('ни один хостинг не отдал ссылку');", 'error'],
+    ["throw new Error('no host returned a link');", 'error'],
   ];
   const body = lines
     .map(
@@ -292,11 +301,11 @@ function writeDesktop() {
     .k { color: #569cd6; } .s { color: #ce9178; } .error { color: #f44747; }
   </style></head><body>
     <div class="side">
-      <b>Чаты</b>
-      <span>Команда · релизы</span>
-      <span>Дизайн-ревью</span>
-      <span>Backend · деплой</span>
-      <span>Ошибки прод</span>
+      <b>Chats</b>
+      <span>Team · releases</span>
+      <span>Design review</span>
+      <span>Backend · deploy</span>
+      <span>Prod errors</span>
     </div>
     <div class="code">
       <div class="file">src/upload.js</div>
@@ -316,19 +325,13 @@ ipcMain.handle('shot:state', () => state);
 ipcMain.handle('shot:frame', () => frame);
 
 app.whenReady().then(async () => {
-  // Скриншоты снимаются в тёмной теме: она основная в приложении.
+  // The screenshots are taken in the dark theme: it is the main one in the app.
   nativeTheme.themeSource = 'dark';
   fs.mkdirSync(OUT, { recursive: true });
   writeDesktop();
 
   await shotSettings('ui-settings.png', {
     settings: SETTINGS,
-    hosts: HOSTS,
-    history: [],
-  });
-
-  await shotSettings('ui-settings-ru.png', {
-    settings: { ...SETTINGS, lang: 'ru' },
     hosts: HOSTS,
     history: [],
   });
@@ -347,23 +350,18 @@ app.whenReady().then(async () => {
 
   await shotOverlay();
 
-  // Картинки сайта: те же окна в том виде, в каком их видит человек.
+  // The pictures of the site: the same windows in the form a person sees them.
   await shotSettings('puuush-settings.png', {
     settings: SETTINGS,
     hosts: HOSTS,
     history: [],
   }, { dir: SITE_MEDIA, full: false });
 
-  await shotSettings('puuush-settings-ru.png', {
-    settings: { ...SETTINGS, lang: 'ru' },
-    hosts: HOSTS,
-    history: [],
-  }, { dir: SITE_MEDIA, full: false });
-
   await shotOverlay({ dir: SITE_MEDIA, name: 'puuush-picker.png' });
 
-  // Запись: окно настроек с разделом записи. Отдельный снимок нужен, чтобы
-  // в README было видно, что запись есть, а не только снимок.
+  // Recording: the settings window with the recording section. A separate
+  // shot is needed, so that the README shows that recording exists, and not
+  // only a screenshot.
   await shotSettings('ui-recording.png', {
     settings: SETTINGS,
     hosts: HOSTS,
@@ -376,7 +374,7 @@ app.whenReady().then(async () => {
     history: [],
   }, { dir: SITE_MEDIA, section: 'recording' });
 
-  step('  всё снято');
+  step('  everything is shot');
   fs.copyFileSync(LOG, path.join(OUT, '.shots.log'));
   fs.rmSync(tmp, { recursive: true, force: true });
   app.exit(0);

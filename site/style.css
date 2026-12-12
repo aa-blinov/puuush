@@ -549,27 +549,11 @@ figcaption {
   padding: var(--gap-sm) var(--gap-md) var(--gap-md);
 }
 
-/* Two figures side by side. Each card is as tall as its own image, so a
-   narrow screenshot does not leave a hole under a wide one. */
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--gap-lg);
-  margin-top: var(--gap-lg);
-}
-
 /* The settings window is 720 pixels wide, and it must not grow past the
    width it was drawn at. */
 .narrow {
   max-width: 360px;
   justify-self: start;
-}
-
-@media (max-width: 720px) {
-  .pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* A rail is a row of items, not a bulleted list. The shared rules for

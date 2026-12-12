@@ -1,11 +1,13 @@
 /*
- * Окно настроек и галерея.
+ * The settings window and the gallery.
  *
- * Киту принадлежат токены, шрифт и компоненты, странице — тело окна: поля,
- * ширина колонки и размер текста. Стили кита подключаются первыми, чтобы
- * Tailwind-перезапись (preflight) не съела фон, цвет и шрифт страницы.
- * Шрифт Medeo Mono грузит сам кит (fonts.css внутри styles.css): своей
- * гарнитуры у приложения больше нет, и --ui-font задаёт её кит.
+ * The tokens, the font and the components belong to the kit, the body of the
+ * window belongs to the page: the margins, the width of the column and the
+ * size of the text. The styles of the kit are connected first, so that the
+ * Tailwind reset (preflight) does not eat the ground, the colour and the
+ * font of the page. The Medeo Mono font is loaded by the kit itself
+ * (fonts.css inside styles.css): the application has no family of its own
+ * any more, and --ui-font sets it, the kit.
  */
 @import '@monos/ui/styles.css';
 
@@ -30,17 +32,19 @@ body {
   caret-color: var(--ui-ink);
 }
 
-/* Вертикальные поля страницы поверх Container кита (ширина и боковые поля —
-   его). Сверху ещё 40 px полосы заголовка-оверлея, чтобы кнопки окна не
-   накрывали шапку страницы. Класс page на контейнере — только крючок для
-   shots-скрипта, своих правил у него больше нет. */
+/* The vertical margins of the page over the Container of the kit (the width
+   and the side margins are its). On top there are another 40 px of the
+   titlebar overlay strip, so that the window buttons do not cover the head
+   of the page. The class page on the container is only a hook for the
+   shots script, it has no rules of its own any more. */
 .page-pad {
   padding-top: calc(var(--ui-space-roomy) + 40px);
   padding-bottom: var(--ui-space-roomy);
 }
 
-/* Полоса перетаскивания окна вместо нативной титульной строки: кнопки окна
-   рисует Windows поверх неё, тянется окно за пустую полосу сверху. */
+/* The drag strip of the window instead of the native titlebar: Windows draws
+   the window buttons over it, and the window is dragged by the empty strip
+   at the top. */
 .window-drag {
   position: fixed;
   top: 0;
@@ -51,13 +55,14 @@ body {
   z-index: 30;
 }
 
-/* Последнее слово абзаца не висит одно на последней строке (подсказки кита
-   и свои): text-wrap-style, а не shorthand, чтобы не ломать nowrap у truncate. */
+/* The last word of a paragraph does not hang alone on the last line (the
+   hints of the kit and our own): text-wrap-style, and not the shorthand, so
+   that the nowrap of truncate is not broken. */
 p {
   text-wrap-style: pretty;
 }
 
-/* Длинный адрес ссылки должен переноситься, а не растягивать окно. */
+/* A long link address has to wrap, and not stretch the window. */
 .break-url {
   overflow-wrap: anywhere;
   word-break: break-word;

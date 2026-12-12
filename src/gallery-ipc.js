@@ -1,10 +1,10 @@
 'use strict';
 /**
- * Галерея: список файлов и действия над ними.
+ * The gallery: the list of files and the actions on them.
  *
- * Вынесено из main.js вместе со своей таблицей id. Окно галереи получает
- * только id, а путь к файлу восстанавливается здесь: из окна произвольный
- * путь на диск не приходит никогда.
+ * Taken out of main.js together with its own table of ids. The gallery
+ * window gets only ids, and the path to the file is restored here: an
+ * arbitrary path on the disk never comes from the window.
  */
 const path = require('node:path');
 const fs = require('node:fs');
@@ -12,7 +12,8 @@ const { shell, dialog, nativeImage, BrowserWindow } = require('electron');
 const { t } = require('./i18n');
 
 function registerGalleryIpc(handle, { store, clip, getLocalServer, localLink, deliverToClipboard, copyFileToClipboard }) {
-  // id, отданные галерее, разрешаются только в файлы из её папки или истории.
+  // The ids handed to the gallery resolve only to files from its folder or
+  // from the history.
   const galleryEntries = new Map();
   const galleryId = (entry) => `${entry.at || 0}|${entry.url || ''}|${entry.file || ''}`;
 
@@ -36,18 +37,19 @@ function registerGalleryIpc(handle, { store, clip, getLocalServer, localLink, de
           const stat = fs.statSync(file);
           if (stat.isFile()) localFiles.push({ file, at: stat.mtimeMs });
         } catch (e) {
-          /* файл мог уйти во время обновления галереи */
+          /* the file may have gone while the gallery was refreshing */
         }
       }
     } catch (e) {
-      /* история ссылок всё ещё доступна, даже если папка снимков недоступна */
+      /* the link history is still available, even if the shots folder is not */
     }
     localFiles.sort((a, b) => b.at - a.at);
 
     const entries = [];
     const seenFiles = new Set();
-    // Миниатюры в payload — только самым свежим: дальше файлы отдаёт
-    // локальный сервер самим файлом, а не base64 на каждый в IPC.
+    // Thumbnails in the payload — only for the freshest ones: further down
+    // the files are given by the local server as files themselves, not as
+    // base64 in every IPC.
     let thumbBudget = 50;
     const addEntry = (entry, file, fallbackAt = 0) => {
       const resolved = file ? path.resolve(file) : '';
@@ -61,8 +63,9 @@ function registerGalleryIpc(handle, { store, clip, getLocalServer, localLink, de
         try {
           const preview = nativeImage.createFromPath(resolved);
           if (!preview.isEmpty()) {
-            // Пропорция сохраняется: сплющивание в 3:2 искажало каждый
-            // снимок и врало о форме файла. Ограничивается длинная сторона.
+            // The proportion is kept: flattening it to 3:2 distorted every
+            // screenshot and lied about the shape of the file. The long side
+            // is limited.
             const sz = preview.getSize();
             const wide = sz.width >= sz.height;
             const fitted = preview.resize(
@@ -72,7 +75,7 @@ function registerGalleryIpc(handle, { store, clip, getLocalServer, localLink, de
             thumbBudget -= 1;
           }
         } catch (e) {
-          /* картинка остаётся доступна через файл или ссылку */
+          /* the picture stays reachable through the file or the link */
         }
       }
       galleryEntries.set(id, { entry, file: resolved, inHistory: !!entry });
@@ -104,9 +107,10 @@ function registerGalleryIpc(handle, { store, clip, getLocalServer, localLink, de
     }
 
     entries.sort((a, b) => b.at - a.at);
-    // Записи отдаём все: поиск и сетка видят всю историю. Файлом через
-    // локальный сервер идут видео, gif и картинки без миниатюры (старше
-    // первых пятидесяти) — галерея их показывает и открывает с того же URL.
+    // All the records are given: the search and the grid see the whole
+    // history. Videos, gifs and pictures without a thumbnail (older than the
+    // first fifty) go as files through the local server — the gallery shows
+    // and opens them from the same URL.
     const localServer = getLocalServer();
     if (localServer) {
       for (const item of entries) {
@@ -187,7 +191,7 @@ function registerGalleryIpc(handle, { store, clip, getLocalServer, localLink, de
             localUrl: local ? local.url : null,
           })) throw new Error(t('ui.gallery.unavailable'));
         } catch (e) {
-          try { await fs.promises.unlink(destination); } catch (ignored) { /* сохранить обе копии безопаснее */ }
+          try { await fs.promises.unlink(destination); } catch (ignored) { /* keeping both copies is safer */ }
           throw e;
         }
       }

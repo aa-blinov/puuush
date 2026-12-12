@@ -1,113 +1,121 @@
 # puuush server
 
-Приём файлов от клиента [puuush](../README.md) и раздача их по ссылке.
+Receives files from the [puuush](../README.md) client and hands out links to them.
 
-Без него скриншот уезжает на чужой хостинг: catbox, litterbox, x0.at, uguu
-или pomf2. Ссылки там зависят от чужих сервисов и лежат на чужом железе. Свой сервер даёт
-то же самое плюс контроль: ссылки живут до конца срока хранения (по умолчанию 30 дней),
-файлы лежат на твоём VPS, адрес известен тебе.
+Without it a screenshot goes off to somebody else's host: catbox, litterbox,
+x0.at, uguu or pomf2. The links there depend on other people's services and lie
+on other people's hardware. Your own server gives the same thing plus control:
+the links live until the end of the storage term (30 days by default), the
+files lie on your own VPS, the address is known to you.
 
-Раздачу делает Caddy, не этот процесс. Приём здесь, учёт здесь, отдача это
-`file_server` в общем конфиге. На этой машине так устроены все проекты, и
-лишний Node в горячем пути только бы замедлял.
+The serving is done by Caddy, not by this process. The receiving is here, the
+ledger is here, the serving is the `file_server` in the shared config. Every
+project on this machine is built that way, and an extra Node in the hot path
+would only slow it down.
 
 ## API
 
-| Метод | Путь | Ключ | Что делает |
+| Method | Path | Key | What it does |
 |---|---|---|---|
-| `POST` | `/v1/uploads` | write | принять файл, вернуть `{id, name, url, size, mime, sha256, created}` |
-| `GET` | `/v1/uploads/{id}` | write | метаданные без тела |
-| `DELETE` | `/v1/uploads/{id}` | write | удалить файл с диска |
-| `GET` | `/v1/info` | write | сколько файлов и байт лежит, плюс лимиты |
-| `GET` | `/v1/health` | нет | живость, для мониторинга |
-| `GET` | `/f/{id}/{файл}` | нет | сам файл, отдаёт Caddy |
+| `POST` | `/v1/uploads` | write | accept a file, return `{id, name, url, size, mime, sha256, created}` |
+| `GET` | `/v1/uploads/{id}` | write | the metadata without the body |
+| `DELETE` | `/v1/uploads/{id}` | write | delete the file from the disk |
+| `GET` | `/v1/info` | write | how many files and bytes lie there, plus the limits |
+| `GET` | `/v1/health` | none | liveness, for monitoring |
+| `GET` | `/f/{id}/{file}` | none | the file itself, served by Caddy |
 
-Файлы `.html`, `.htm`, `.xhtml`, `.svg`, `.js` и `.mjs` сохраняются с расширением `.txt` и типом `text/plain`: Caddy раздаёт их с того же origin, и исполняемая страница на домене сервера была бы дырой.
+The files `.html`, `.htm`, `.xhtml`, `.svg`, `.js` and `.mjs` are stored with
+the `.txt` extension and the `text/plain` type: Caddy serves them from the same
+origin, and an executable page on the server domain would be a hole.
 
-Ключ идёт заголовком:
+The key goes in a header:
 
 ```
 Authorization: Bearer <write_key>
 ```
 
-Это не украшение. Ключ в URL попадает в access-лог Caddy открытым текстом на
-каждой загрузке. На этой машине с такой проблемой возились с блоком
-`minimax-alisa`, там пришлось вырезать секрет из лога фильтром. Здесь её нет by
-design.
+This is not decoration. A key in the URL lands in the Caddy access log in
+plain text on every upload. On this machine such a problem was wrestled with
+together with the `minimax-alisa` block, there the secret had to be cut out of
+the log with a filter. Here there is none by design.
 
-### Доступ к файлу публичный, защита в неугадываемости
+### The file access is public, the protection is in the unguessability
 
-Ссылка выглядит так: `/f/54d8bc70c02436520b96dfca/ui-settings-0c1d65.png`.
-`id` это 12 случайных байт, 96 бит энтропии. Перебрать невозможно. Поэтому
-ключ отправки для просмотра и не нужен: человек получает ссылку в чат и
-открывает где угодно без заголовков.
+A link looks like this: `/f/54d8bc70c02436520b96dfca/ui-settings-0c1d65.png`.
+The `id` is 12 random bytes, 96 bits of entropy. Brute force is impossible.
+Therefore the send key for viewing is not needed either: a person gets the
+link in a chat and opens it anywhere without headers.
 
-Приватный режим с отдельным `read_key` и проверкой через `forward_auth` здесь
-не сделан. Для скриншотов он лишний.
+The private mode with a separate `read_key` and a check through `forward_auth`
+is not made here. For screenshots it is superfluous.
 
-### Ограничения
+### Limits
 
-В конфиге: `max_bytes` на файл, `max_video_bytes` на запись экрана,
-`max_total_bytes` и `max_files` на всё хранилище, `keep_days` на возраст.
-При переполнении уборщик удаляет самое старое, свежие скриншоты переживают
-старые логи.
+In the config: `max_bytes` for one file, `max_video_bytes` for a screen
+recording, `max_total_bytes` and `max_files` for the whole storage,
+`keep_days` for the age. On an overflow the sweeper removes the oldest, the
+fresh screenshots survive the old logs.
 
-Потолки по умолчанию рассчитаны на записи встреч: `max_video_bytes` 4 ГБ,
-`max_total_bytes` 20 ГБ. Час записи экрана со звуком занимает около
-гигабайта, и прежние 64 МБ на файл и 2 ГБ на всё хранилище обрезали бы
-первую же длинную встречу. Если записей много, поднимите `max_total_bytes` и
-`keep_days` под размер диска.
+The default caps are calculated for recordings of meetings: `max_video_bytes`
+4 GB, `max_total_bytes` 20 GB. An hour of screen recording with sound takes
+about a gigabyte, and the former 64 MB per file and 2 GB for the whole storage
+would cut off the very first long meeting. If there are many recordings, raise
+`max_total_bytes` and `keep_days` to the size of the disk.
 
-Файл больше 8 МБ принимается потоком: он пишется на диск по мере поступления,
-а не собирается целиком в памяти. Поэтому запись встречи не требует
-столько же оперативной памяти, сколько весит сама.
+A file bigger than 8 MB is accepted as a stream: it is written to the disk as
+it arrives, and not collected in memory as a whole. Therefore a recording of a
+meeting does not need as much RAM as it weighs itself.
 
-## Хранение
+## Storage
 
 ```
-/srv/media/<24 hex символ>/<файл>
-/srv/media/<24 hex символ>/meta.json
+/srv/media/<24 hex characters>/<file>
+/srv/media/<24 hex characters>/meta.json
 ```
 
-Без базы и без шардирования по подкаталогам. Лимит 5000 файлов, это ext4
-переваривает без проблем, а `handle_path /f/*` в Caddy обходится без единого
-регулярного выражения в конфиге, который обслуживает ещё шесть проектов.
-Метаданные лежат рядом с файлом: терять нечего и бекапить нечего.
+No database and no sharding into subdirectories. The limit of 5000 files is
+chewed up by ext4 without trouble, and `handle_path /f/*` in Caddy gets along
+without a single regular expression in the config that serves six more
+projects. The metadata lies next to the file: there is nothing to lose and
+nothing to back up.
 
-Имя файла приводится к латинице. Русское имя кодируется в процентах, и часть
-чатов и загрузчиков такой URL обрезает. Кириллица схлопывается в
-`file-<хвост хеша>.png`, чтобы два разных файла с одинаковым русским именем не
-слились в один.
+The file name is brought to Latin. A Russian name is percent-encoded, and part
+of the chats and the uploaders cut such a URL short. Cyrillic collapses into
+`file-<hash tail>.png`, so that two different files with the same Russian name
+do not merge into one.
 
-Временный файл пишется в целевой каталог, а не в общий `tmp`. `rename` атомарен
-только внутри одного устройства. Если запись сорвалась, огрызок и пустой
-каталог удаляются сразу, а не ждут уборки.
+The temporary file is written into the target directory, and not into a shared
+`tmp`. `rename` is atomic only inside one device. If a write breaks off, the
+scrap and the empty directory are removed right away, and do not wait for the
+sweep.
 
-## Развёртывание в Docker
+## Deployment in Docker
 
-Нужны Docker с compose, домен и HTTPS. Всё делается в папке `server/`:
+You need Docker with compose, a domain and HTTPS. Everything is done in the
+`server/` directory:
 
 ```bash
 cd server
 cp config.example.json config.json
 chmod 600 config.json
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-# строку вставь в write_key, в public_base впиши свой https-адрес
+# paste the string into write_key, put your own https address into public_base
 mkdir -p media && sudo chown 1000:1000 media
 docker compose up -d --build
 docker compose logs -f
 ```
 
-`config.json` с ключом не попадает в git, он уже в `.gitignore`. Права 600
-оставляют его читаемым только владельцу. В образ он тоже
-не попадает: `.dockerignore` пропускает внутрь только `index.js`.
+The `config.json` with the key does not get into git, it is already in
+`.gitignore`. The rights 600 leave it readable only by the owner. It does not
+get into the image either: `.dockerignore` lets only `index.js` in.
 
-Каталог `media` должен быть записываем для uid 1000. Внутри контейнера сервер
-работает от пользователя `node`, а это как раз uid 1000. Если каталог создан
-от root, загрузки получат 500, а в логе будет `внутренняя ошибка`.
+The `media` directory must be writable for uid 1000. Inside the container the
+server runs as the user `node`, and that is exactly uid 1000. If the directory
+was created as root, the uploads get a 500, and the log will say
+`internal server error`.
 
-Порт 8099 опубликован только на `127.0.0.1`, наружу его выставляет reverse proxy
-с HTTPS. Пример для Caddy на том же хосте:
+Port 8099 is published only on `127.0.0.1`, it is put out by the reverse proxy
+with HTTPS. An example for Caddy on the same host:
 
 ```
 media.example.com {
@@ -121,34 +129,39 @@ media.example.com {
 }
 ```
 
-`/v1/*` идёт через `handle` без срезания префикса: сервер маршрутизирует по
-полному пути. `handle_path` для `/f/*` срезает `/f`, поэтому `/f/<id>/<файл>`
-ложится на `media/<id>/<файл>`. В `root` укажи абсолютный путь к `media`.
+`/v1/*` goes through `handle` without cutting the prefix: the server routes by
+the full path. `handle_path` for `/f/*` cuts the `/f`, therefore
+`/f/<id>/<file>` lies on `media/<id>/<file>`. In `root` put the absolute path
+to `media`.
 
-Если Caddy тоже в контейнере, до `127.0.0.1` он не достучится. Тогда поменяй
-публикацию порта в `docker-compose.yml` и закрой его фаерволом, как описано в
-разделе про ufw ниже.
+If Caddy is also in a container, it cannot reach `127.0.0.1`. Then change the
+publication of the port in `docker-compose.yml` and close it with the
+firewall, as it is described in the section about ufw below.
 
-В клиенте puuush выбери режим «авто» или «только свой сервер», в «Свой сервер»
-впиши `https://media.example.com`, в «Ключ записи» вставь `write_key`. Кнопка
-«Проверить сервер» сверит адрес и ключ до первой загрузки. Адрес без https клиент
-не примет, кроме localhost: ключ по http пошёл бы открытым текстом.
+In the puuush client choose the mode "auto" or "own server only", in "Own
+server" put `https://media.example.com`, in "Write key" paste the `write_key`.
+The "Check server" button compares the address and the key before the first
+upload. The client does not accept an address without https, except for
+localhost: a key over http would go in plain text.
 
-Обновление: `git pull` и `docker compose up -d --build`. Конфиг и `media`
-лежат на хосте, пересборка их не трогает. Остановка: `docker compose down`,
-файлы в `media` остаются.
+Update: `git pull` and `docker compose up -d --build`. The config and `media`
+lie on the host, the rebuild does not touch them. Stop: `docker compose down`,
+the files stay in `media`.
 
-### Ограничения Docker-варианта
+### The limits of the Docker variant
 
-Лимит неудачных попыток с ключом считается по адресу, который видит сервер.
-Доверие к `X-Real-IP` привязано к сети `172.40.0.0/24`. Другую сеть прокси задаёт `edge_prefix` в
-конфиге, например `"10.0.0."`. Если прокси вне этой сети, все его клиенты
-считаются одним адресом.
-Запросы с верным ключом лимит не трогает, но поштучного учёта по клиентам здесь нет.
+The limit of the failed attempts with a key is counted by the address the
+server sees. The trust in `X-Real-IP` is tied to the network `172.40.0.0/24`.
+Another network of the proxy is set by `edge_prefix` in the config, for example
+`"10.0.0."`. If the proxy is outside that network, all of its clients are
+counted as one address.
+The requests with the right key do not touch the limit, but there is no
+per-client accounting here.
 
-## Запуск через systemd
+## Running through systemd
 
-Так сервер крутится на этом хосте. Для своего сервера удобнее Docker выше.
+This is how the server runs on this host. For your own server Docker above is
+more convenient.
 
 ```bash
 sudo cp server/puuush-server.service /etc/systemd/system/
@@ -156,27 +169,28 @@ sudo systemctl enable --now puuush-server
 sudo journalctl -u puuush-server -f
 ```
 
-Конфиг лежит в `/srv/puuush-server/config.json` с правами `600`. Ключ
-генерируется одной командой:
+The config lies in `/srv/puuush-server/config.json` with the rights `600`. The
+key is generated with one command:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Юнит запускается от `ubuntu`, слушает `0.0.0.0:8099` и урезан через
-`ProtectSystem=strict` с единственной разрешённой записью в `/srv/media`.
+The unit is started as `ubuntu`, listens on `0.0.0.0:8099` and is cut down
+with `ProtectSystem=strict` with a single permitted write in `/srv/media`.
 
-Порт открыт в ufw только для сети edge, так же как для cast-agent:
+The port is open in ufw only for the edge network, the same as for
+cast-agent:
 
 ```bash
 sudo ufw allow in from 172.40.0.0/24 to any port 8099 proto tcp
 ```
 
-Из интернета 8099 закрыт. За HTTPS отвечает Caddy.
+8099 is closed from the internet. Caddy answers for HTTPS.
 
 ## Caddy
 
-Блок в `/home/ubuntu/infra/caddy/Caddyfile`, уже применён:
+The block in `/home/ubuntu/infra/caddy/Caddyfile`, already applied:
 
 ```
 media-trashbox.duckdns.org {
@@ -188,56 +202,58 @@ media-trashbox.duckdns.org {
 }
 ```
 
-Три маршрута, каждый отвечает за своё. Для `/v1/*` это `handle`, а не
-`handle_path`: срезать префикс нельзя, сервер маршрутизирует по полному пути.
-Со `handle_path` бэкенд получал `/health` вместо `/v1/health` и отвечал 404 на
-всё, включая живость.
+Three routes, each answers for its own. For `/v1/*` it is `handle`, and not
+`handle_path`: the prefix cannot be cut, the server routes by the full path.
+With `handle_path` the backend got `/health` instead of `/v1/health` and
+answered 404 to everything, including the liveness.
 
-Последний `handle` с плоским `file_server` отдаёт ссылки, выданные до появления
-API: они лежат прямо в корне `/srv/media`. Убирать его нельзя, иначе все ссылки
-из старых чатов отдадут 404.
+The last `handle` with a flat `file_server` serves the links handed out before
+the appearance of the API: they lie right in the root of `/srv/media`. It
+cannot be removed, otherwise all the links from the old chats will give 404.
 
-### Как править этот файл, чтобы ничего не сломать
+### How to edit this file so that nothing breaks
 
-Правь на месте, без переименования. Годятся `open(path,'w')` в Python, `>>`,
-`tee`. Не годятся `sed -i`, `vim` и любой редактор, который сохраняет через
-переименование: контейнер бинд-монтит один inode, после переименования монтаж
-остаётся на старом файле, `caddy reload` радостно пишет «config is unchanged», а
-сайт продолжает работать по старой конфигурации.
+Edit it in place, without renaming. `open(path,'w')` in Python, `>>`, `tee` are
+suitable. `sed -i`, `vim` and any editor that saves through a rename are not:
+the container bind-mounts one inode, after a rename the mount stays on the old
+file, `caddy reload` cheerfully writes "config is unchanged", and the site
+keeps working on the old configuration.
 
 ```bash
 docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile
-# и обязательно проверь, что рантайм действительно изменился:
+# and be sure to check that the runtime really changed:
 docker exec edge-caddy sh -c \
   'wget -qO /tmp/c.json http://127.0.0.1:2019/config/ && grep -c "8099" /tmp/c.json'
 ```
 
-Если показывает `0`, монтаж устарел и помогает только `docker restart edge-caddy`.
+If it shows `0`, the mount is stale and only `docker restart edge-caddy`
+helps.
 
-Ещё одна причина не поверить `reload`: если править конфиг `sed -i` или
-редактором с сохранением через переименование, контейнер продолжит видеть
-старый файл. Правь на месте.
+One more reason not to believe `reload`: if you edit the config with `sed -i`
+or with an editor that saves through a rename, the container will keep seeing
+the old file. Edit it in place.
 
-Перед правкой сделай копию:
+Before the edit make a copy:
 
 ```bash
 sudo cp /home/ubuntu/infra/caddy/Caddyfile /home/ubuntu/infra/caddy/Caddyfile.bak.$(date +%s)
 ```
 
-## Проверка
+## Check
 
 ```bash
 KEY=$(sudo python3 -c "import json;print(json.load(open('/srv/puuush-server/config.json'))['write_key'])")
 
-# без ключа вернёт 401
+# without the key it gives 401
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://media-trashbox.duckdns.org/v1/uploads -F "file=@s.png"
 
-# с ключом
+# with the key
 curl -s -X POST https://media-trashbox.duckdns.org/v1/uploads \
   -H "Authorization: Bearer $KEY" -F "file=@s.png"
 ```
 
-Принимается и голое тело без multipart, если не хочется возиться с формой:
+A bare body without multipart is accepted too, if you do not want to bother
+with the form:
 
 ```bash
 curl -X POST https://media-trashbox.duckdns.org/v1/uploads \
@@ -245,11 +261,12 @@ curl -X POST https://media-trashbox.duckdns.org/v1/uploads \
   --data-binary @screen.png
 ```
 
-## На клиенте
+## On the client
 
-В настройках puuush выбери режим `авто`, впиши адрес и ключ. Авторежим пробует
-свой сервер первым и молча уходит во внешний хостинг, если тот недоступен или
-отверг ключ, так что скриншот не пропадёт из-за сломанного сервера.
+In the puuush settings choose the mode `auto`, put in the address and the key.
+The auto mode tries your own server first and quietly goes to the external
+host if that one is unavailable or refused the key, so a screenshot does not
+get lost because of a broken server.
 
-Режим `только свой сервер` полезен, когда утечка наружу недопустима: там любой
-сбой видно сразу, а не прячется за откатом.
+The mode `own server only` is useful when a leak outwards is unacceptable:
+there any failure is visible right away, and does not hide behind a fallback.

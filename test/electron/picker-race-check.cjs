@@ -1,12 +1,13 @@
  'use strict';
 /**
- * Ответ окна выбора, пришедший после его закрытия, не роняет приложение.
+ * An answer of the picker window that comes after it was closed does not bring
+ * the app down.
  *
- * На экране живут несколько окон выбора. Когда на одном из них область
- * выбрана, остальные закрываются. Ответ от них может прийти уже после
- * закрытия, и раньше это давало «Object has been destroyed» в обработчике
- * IPC: Electron показывал модальное окно ошибки поверх всего, и приложение
- * выглядело упавшим.
+ * Several picker windows live on the screen. When a region is chosen on one of
+ * them, the others close. The answer from them may come already after the
+ * close, and before this gave "Object has been destroyed" in the IPC handler:
+ * Electron showed a modal error window over everything, and the app looked
+ * like it had crashed.
  *
  *     npm run test:electron
  */
@@ -16,11 +17,11 @@ const { app, BrowserWindow, ipcMain, nativeImage, screen } = require('electron')
 const SRC = path.join(__dirname, '..', '..', 'src');
 app.on('window-all-closed', () => {});
 process.on('unhandledRejection', (e) => {
-  console.error('  ПРОВАЛ необработанная ошибка: ' + (e && e.stack ? e.stack : e));
+  console.error('  FAIL unhandled error: ' + (e && e.stack ? e.stack : e));
   process.exit(1);
 });
 setTimeout(() => {
-  console.error('  ПРОВАЛ: проверка не уложилась в две минуты');
+  console.error('  FAIL: the check did not fit into two minutes');
   process.exit(1);
 }, 120000).unref?.();
 
@@ -38,13 +39,14 @@ app.whenReady().then(async () => {
     ratio: { x: 1, y: 1 },
   }));
   if (!frames.length) {
-    console.log('  ПРОВАЛ: нет экранов');
+    console.log('  FAIL: no screens');
     app.exit(1);
     return;
   }
 
-  // id окон запоминаются до выбора: после закрытия к webContents уже не
-  // обратиться, и именно это раньше роняло обработчик.
+  // The window ids are remembered before the choice: after the close there is
+  // no way to get to the webContents, and that is exactly what used to bring
+  // the handler down.
   let picked = false;
   const senderIds = [];
   const p = pickRegion(frames).then((v) => {
@@ -55,23 +57,23 @@ app.whenReady().then(async () => {
   await sleep(1500);
   const wins = BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().includes('overlay.html'));
   for (const w of wins) senderIds.push(w.webContents.id);
-  console.log(`  ${wins.length > 0 ? 'ОК  ' : 'ПРОВАЛ'} окна выбора открылись: ${wins.length}`);
+  console.log(`  ${wins.length > 0 ? 'OK  ' : 'FAIL'} the picker windows opened: ${wins.length}`);
 
-  // Выбираем на последнем окне.
+  // We choose on the last window.
   const last = wins[wins.length - 1];
   await last.webContents.executeJavaScript(
     "window.puuush.submitRegion({ x: 10, y: 10, width: 50, height: 40 })",
     true
   );
   const result = await Promise.race([p, sleep(8000).then(() => null)]);
-  console.log(`  ${result ? 'ОК  ' : 'ПРОВАЛ'} выбор вернул область`);
+  console.log(`  ${result ? 'OK  ' : 'FAIL'} the choice returned a region`);
 
   const left = BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().includes('overlay.html')).length;
-  console.log(`  ${left === 0 ? 'ОК  ' : 'ПРОВАЛ'} остальные окна закрыты: осталось ${left}`);
+  console.log(`  ${left === 0 ? 'OK  ' : 'FAIL'} the other windows are closed: ${left} left`);
 
-  // Тот самый ответ «из закрытого окна»: шлём событие с id отправителя,
-  // которого уже нет. Прежний код обращался здесь к уничтоженному окну и
-  // бросал исключение.
+  // That very answer "from a closed window": we send an event with the id of a
+  // sender that is already gone. The old code got to the destroyed window here
+  // and threw an exception.
   let threw = null;
   try {
     for (const id of senderIds) {
@@ -80,19 +82,19 @@ app.whenReady().then(async () => {
   } catch (e) {
     threw = e;
   }
-  console.log(`  ${threw ? 'ПРОВАЛ' : 'ОК  '} ответ из закрытого окна не роняет процесс${threw ? ': ' + threw.message : ''}`);
+  console.log(`  ${threw ? 'FAIL' : 'OK  '} an answer from a closed window does not bring the process down${threw ? ': ' + threw.message : ''}`);
 
-  // Ответ, пришедший из чужого окна, не должен завершать выбор: у каждого
-  // окна своя подписка, и сравнение по числовому id сохраняет это правило.
+  // An answer from a foreign window must not end the choice: every window has
+  // its own subscription, and the comparison by numeric id keeps that rule.
   let foreignThrew = null;
   try {
     ipcMain.emit('puuush:region', { sender: { id: 999999 } }, { x: 0, y: 0, width: 11, height: 11 });
   } catch (e) {
     foreignThrew = e;
   }
-  console.log(`  ${foreignThrew ? 'ПРОВАЛ' : 'ОК  '} ответ из чужого окна игнорируется${foreignThrew ? ': ' + foreignThrew.message : ''}`);
+  console.log(`  ${foreignThrew ? 'FAIL' : 'OK  '} an answer from a foreign window is ignored${foreignThrew ? ': ' + foreignThrew.message : ''}`);
 
-  // Ждём немного: ошибка из обработчика пришла бы асинхронно.
+  // We wait a little: an error in the handler would come asynchronously.
   await sleep(300);
   app.exit(picked && left === 0 && !threw && !foreignThrew ? 0 : 1);
 });

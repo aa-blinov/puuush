@@ -1,20 +1,20 @@
 'use strict';
 /**
- * Мост для окна выбора области.
+ * The bridge for the region picker window.
  *
- * Это окно полноэкранное и показывает снимок экрана. Давать ему тот же
- * preload, что и окну настроек, нельзя: так оно получило бы чтение ключа
- * записи, смену адреса сервера и загрузку произвольного файла по
- * произвольно переданному пути. Любой посторонний скрипт, попавший в это
- * окно, выгрузил бы всё, до чего дотянется.
+ * This window is fullscreen and shows a screenshot. It cannot get the same
+ * preload as the settings window: it would then have the write key, the
+ * server address and the upload of an arbitrary file from an arbitrary path.
+ * Any stray script that got into this window would dump everything it could
+ * reach.
  *
- * Здесь ровно одна функция: сообщить выбранную область или отмену.
+ * There is exactly one function here: report the picked region or a cancel.
  */
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('puuush', {
-  // Снимок экрана приходит сюда из главного процесса: окно обязано его
-  // показать. Других каналов у этого окна нет и быть не должно.
+  // The screenshot arrives here from the main process: the window has to
+  // show it. This window has no other channels and must not have any.
   onFrame(cb) {
     ipcRenderer.on('puuush:frame', (_e, payload) => cb(payload));
   },

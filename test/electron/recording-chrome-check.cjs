@@ -1,11 +1,12 @@
 'use strict';
 /**
- * Рамка и панель записи: то, чего раньше не было вовсе.
+ * The frame and the recording panel: what was not there at all before.
  *
- * Проверяет, что рамка появляется на записываемом экране, панель показывает
- * время и меняет кнопку на паузе, что рамка не попадает в запись и что
- * панель не забирает фокус. Пауза проверяется на настоящем MediaRecorder:
- * время не растёт, пока запись стоит.
+ * It checks that the frame appears on the recorded screen, that the panel
+ * shows the time and swaps the button on pause, that the frame does not get
+ * into the recording and that the panel does not take the focus. The pause is
+ * checked on a real MediaRecorder: the time does not grow while the recording
+ * stands.
  *
  *     npm run test:electron
  */
@@ -17,11 +18,11 @@ const { app, desktopCapturer, screen, BrowserWindow } = require('electron');
 const SRC = path.join(__dirname, '..', '..', 'src');
 app.on('window-all-closed', () => {});
 process.on('unhandledRejection', (e) => {
-  console.error('  ПРОВАЛ необработанная ошибка: ' + (e && e.stack ? e.stack : e));
+  console.error('  FAIL unhandled error: ' + (e && e.stack ? e.stack : e));
   process.exit(1);
 });
 setTimeout(() => {
-  console.error('  ПРОВАЛ: проверка не уложилась в две минуты');
+  console.error('  FAIL: the check did not fit into two minutes');
   process.exit(1);
 }, 120000).unref?.();
 
@@ -29,10 +30,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const say = (ok, text) => {
   if (!ok) failed += 1;
-  console.log('  ' + (ok ? 'ОК  ' : 'ПРОВАЛ') + ' ' + text);
+  console.log('  ' + (ok ? 'OK  ' : 'FAIL') + ' ' + text);
 };
 
-/** Сколько процентов пикселей отличаются между двумя кадрами. */
+/** How many percent of the pixels differ between two frames. */
 function diffRatio(a, b) {
   if (a.length !== b.length) return 1;
   let changed = 0;
@@ -44,11 +45,11 @@ function diffRatio(a, b) {
 }
 
 /**
- * Красные точки у самого края кадра.
+ * The red dots at the very edge of the frame.
  *
- * Если рамка попала в захват, по периметру идёт непрерывная красная линия.
- * Считаем только левую, правую и нижнюю полосы: сверху по центру висит
- * плашка, и её точка не должна считаться промахом.
+ * If the frame got into the capture, a continuous red line goes along the
+ * perimeter. We count only the left, right and bottom bands: at the top in
+ * the middle hangs a plate, and its dot must not be counted as a miss.
  */
 function countRedBand(bitmap, width, height) {
   let hits = 0;
@@ -69,7 +70,7 @@ function countRedBand(bitmap, width, height) {
   return hits;
 }
 
-/** Кадр экрана в сырых пикселях через настоящий захват. */
+/** A screen frame in raw pixels through a real capture. */
 async function grab() {
   const sources = await desktopCapturer.getSources({
     types: ['screen'],
@@ -83,7 +84,7 @@ async function grab() {
 app.whenReady().then(async () => {
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-chrome-'));
   app.setPath('userData', ud);
-  // Снимки и записи проверок не должны попадать в настоящую папку «Изображения».
+  // The screenshots and recordings of the checks must not get into the real "Pictures" folder.
   app.setPath('pictures', path.join(app.getPath('userData'), 'Pictures'));
   const store = require(path.join(SRC, 'store.js'));
   const { setLang, t } = require(path.join(SRC, 'i18n.js'));
@@ -97,75 +98,76 @@ app.whenReady().then(async () => {
   registerRecorderIpc(() => rec, { t, ipcMain });
   rec = new Recorder({ dir: store.shotsDir(), onStep: () => {} });
 
-  // Рамка: появляется на записываемом экране, панель — на нём же.
+  // The frame: it appears on the recorded screen, the panel on the same one.
   const actions = [];
   const chrome = new RecordingChrome({ lang: 'ru', onAction: (name) => actions.push(name) });
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   chrome.show([display]);
   await sleep(900);
 
-  say(chrome.frames.length === 1, 'рамка открылась на записываемом экране');
-  say(!!chrome.panel && !chrome.panel.isDestroyed(), 'панель записи открылась');
+  say(chrome.frames.length === 1, 'the frame opened on the recorded screen');
+  say(!!chrome.panel && !chrome.panel.isDestroyed(), 'the recording panel opened');
 
   const frame = chrome.frames[0];
   const bounds = frame.getBounds();
-  console.log('    экран: ' + JSON.stringify(display.bounds) + ', окно: ' + JSON.stringify(bounds));
-  // Под xvfb нет оконного менеджера, и Linux не даёт поставить окно ровно по
-  // краю: точная раскладка проверяется там, где её держит система.
+  console.log('    screen: ' + JSON.stringify(display.bounds) + ', window: ' + JSON.stringify(bounds));
+  // Under xvfb there is no window manager, and Linux does not let the window
+  // sit exactly along the edge: the exact layout is checked where the system
+  // holds it.
   say(
     process.platform === 'linux'
       ? bounds.width > 0 && bounds.height > 0
       : bounds.x === display.bounds.x && bounds.y === display.bounds.y &&
         bounds.width === display.bounds.width && bounds.height === display.bounds.height,
-    'рамка стоит ровно по краю выбранного экрана'
+    'the frame sits exactly along the edge of the chosen screen'
   );
-  say(frame.isAlwaysOnTop(), 'рамка поверх остальных окон');
+  say(frame.isAlwaysOnTop(), 'the frame is above the other windows');
   say(
-    // Защита от захвата — WDA_EXCLUDEFROMCAPTURE и аналог macOS; на Linux
-    // Electron её не реализует, и спрашивать там нечего.
+    // The capture protection — WDA_EXCLUDEFROMCAPTURE and the macOS analogue;
+    // on Linux Electron does not implement it, and there is nothing to ask there.
     process.platform === 'linux' ||
       (typeof frame.isContentProtected === 'function' ? frame.isContentProtected() : true),
-    'рамка исключена из захвата экрана'
+    'the frame is excluded from the screen capture'
   );
 
-  // Панель показывает время и переключает иконку на паузе.
+  // The panel shows the time and swaps the icon on pause.
   chrome.update('paused', 75_000);
   await sleep(400);
   const panel = chrome.panel.webContents;
   const text = await panel.executeJavaScript('document.getElementById("time").textContent', true);
   const pausedClass = await panel.executeJavaScript('document.body.classList.contains("paused")', true);
-  say(text === '01:15', 'панель показывает время записи: ' + text);
-  say(pausedClass === true, 'панель показывает паузу');
+  say(text === '01:15', 'the panel shows the recording time: ' + text);
+  say(pausedClass === true, 'the panel shows the pause');
 
   const frameLabel = await frame.webContents.executeJavaScript(
     'document.getElementById("label").textContent', true
   );
-  say(/пауза/i.test(frameLabel), 'на рамке написано «пауза»: ' + frameLabel);
+  say(/пауза/i.test(frameLabel), 'the frame says "pause": ' + frameLabel);
 
   chrome.update('recording', 0);
   await sleep(300);
   const frameLabel2 = await frame.webContents.executeJavaScript(
     'document.getElementById("label").textContent', true
   );
-  say(/запись/i.test(frameLabel2), 'на рамке снова «запись»: ' + frameLabel2);
+  say(/запись/i.test(frameLabel2), 'the frame says "recording" again: ' + frameLabel2);
 
-  // Кнопка паузы на панели шлёт команду в главный процесс.
+  // The pause button on the panel sends the command to the main process.
   await panel.executeJavaScript('document.getElementById("toggle").click()', true);
   await panel.executeJavaScript('document.getElementById("stop").click()', true);
   await sleep(200);
-  say(actions.join(',') === 'pause,stop', 'кнопки панели шлют пауза и стоп: ' + actions.join(','));
+  say(actions.join(',') === 'pause,stop', 'the panel buttons send pause and stop: ' + actions.join(','));
 
-  // Рамка не должна попадать в запись: у самого края захвата нет красной
-  // линии. Сравнение двух кадров подряд шумит, потому что рабочий стол
-  // меняется, поэтому смотрим прямо на полосу по краям.
+  // The frame must not get into the recording: there is no red line at the
+  // very edge of the capture. The comparison of two frames in a row is noisy,
+  // because the desktop changes, so we look straight at the band along the edges.
   chrome.update('recording', 0);
   await sleep(400);
   const frameShot = await grab();
   const redBand = countRedBand(frameShot, 480, 270);
-  say(redBand < 30, 'рамка не попадает в захват экрана: красных точек у края ' + redBand);
+  say(redBand < 30, 'the frame does not get into the screen capture: red dots at the edge ' + redBand);
   chrome.hide();
   await sleep(200);
-  // Пауза настоящей записи: время стоит, куски не идут.
+  // The pause of a real recording: the time stands, the chunks do not go.
   const rec2 = new Recorder({ dir: store.shotsDir(), onStep: () => {} });
   rec = rec2;
   await rec2.start({ microphone: false, systemAudio: false, displayId: display.id });
@@ -177,12 +179,12 @@ app.whenReady().then(async () => {
   rec2.resume();
   await sleep(1200);
   const after = rec2.elapsedMs();
-  say(during - before < 250, 'на паузе время записи не растёт: ' + (during - before) + ' мс за 1.5 с');
-  say(after > during, 'после продолжения время снова идёт: +' + (after - during) + ' мс');
+  say(during - before < 250, 'on the pause the recording time does not grow: ' + (during - before) + ' ms in 1.5 s');
+  say(after > during, 'after the resume the time goes again: +' + (after - during) + ' ms');
   const file = await rec2.stop();
-  say(!!file && fs.existsSync(file.path) && file.size > 0, 'запись с паузой сохранилась файлом');
+  say(!!file && fs.existsSync(file.path) && file.size > 0, 'the recording with the pause was saved as a file');
 
-  say(BrowserWindow.getAllWindows().length === 0, 'после остановки окон записи не осталось');
+  say(BrowserWindow.getAllWindows().length === 0, 'after the stop no recording windows are left');
 
   app.exit(failed ? 1 : 0);
 });

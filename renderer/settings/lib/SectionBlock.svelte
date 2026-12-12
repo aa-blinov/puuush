@@ -1,16 +1,17 @@
 <script>
   /**
-   * Раздел окна настроек: карточка кита с заголовком и содержимым.
+   * A section of the settings window: a kit card with a heading and content.
    *
-   * Поверхность, граница и тень покоя — Card кита; приложение добавляет
-   * только заголовок раздела (обычным регистром, по левому краю: капслок с
-   разрядкой по-русски читается плохо) и ритм: отступ между разделами из шкалы кита
-   * (section), между заголовком и первым полем (comfortable).
+   * The surface, the border and the resting shadow are the kit's Card; the
+   * app adds only the section heading (plain case, aligned left: small caps
+   * with letter spacing read badly) and the rhythm: the gap between
+   * sections from the kit scale (section), between the heading and the first
+   * field (comfortable).
    */
   import { Card } from '@monos/ui';
 
   export let title = '';
-  /** Первый раздел страницы: над ним и так отступ шапки, карточка одна. */
+  /** The first section of the page: the header already has its gap, one card. */
   export let first = false;
 </script>
 

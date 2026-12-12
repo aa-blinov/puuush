@@ -1,10 +1,11 @@
 <script>
   /**
-   * Редактор снимка: холст с метками между выбором области и отправкой.
+   * The screenshot editor: a canvas with annotations between the region
+   * pick and the send.
    *
-   * Фигуры хранятся списком в координатах снимка, холст перерисовывается
-   * целиком после каждого изменения. Для скриншота это дешевле и надёжнее,
-   * чем держать слои: снимок один, фигур десятки.
+   * The shapes live in a list in the coordinates of the screenshot, the
+   * canvas is repainted whole after every change. For a screenshot that
+   * is cheaper and safer than holding layers: one shot, dozens of shapes.
    */
   import { onMount, tick } from 'svelte';
   import { setLang, t } from '../shared/i18n.js';
@@ -46,12 +47,12 @@
   let widthIdx = 1;
   let selected = -1;
 
-  let draft = null; // фигура в процессе рисования
+  let draft = null; // a shape in the making
   let cropDraft = null;
-  let drag = null; // перенос выделенной фигуры
+  let drag = null; // the move of the selected shape
   let editing = null; // { x, y, text, index }
 
-  let zoom = 0; // 0 — вписать в окно
+  let zoom = 0; // 0 — fit to the window
   let stageW = 0;
   let stageH = 0;
 
@@ -60,7 +61,7 @@
   $: dispW = Math.round(W * scale);
   $: dispH = Math.round(H * scale);
 
-  // Любое изменение состояния, выбора или черновика перерисовывает холст.
+  // Any change of the state, the selection or the draft repaints the canvas.
   $: if (canvas && img) draw(state, draft, cropDraft, selected, tool);
 
   function draw() {
@@ -185,7 +186,7 @@
   function onUp(e) {
     if (drag) {
       if (drag.moved) {
-        // Перенос шёл прямо в state: история получает состояние до переноса.
+        // The move went straight into state: the history gets the state before the move.
         const after = state;
         const orig = drag.orig;
         undoStack = [
@@ -206,7 +207,7 @@
     if (!draft) return;
     const s = draft;
     draft = null;
-    // Случайный клик без протяжки не оставляет невидимой фигуры.
+    // A stray click without a drag leaves no invisible shape.
     const tiny = s.points ? s.points.length < 2 : Math.hypot(s.x2 - s.x1, s.y2 - s.y1) < 4 * u;
     if (!tiny) commit({ ...state, shapes: [...state.shapes, s] });
   }
@@ -257,7 +258,7 @@
 
   function pickColor(c) {
     color = c;
-    // Цвет выделенной метки меняется вместе с палитрой: так проще исправить.
+    // The colour of the selected annotation changes together with the palette: easier to undo.
     if (tool === 'select' && selected >= 0) {
       commit({ ...state, shapes: state.shapes.map((o, i) => (i === selected ? { ...o, color: c } : o)) });
     }

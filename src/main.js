@@ -1,9 +1,10 @@
 'use strict';
 /**
- * puuush — скриншот области, загрузка, ссылка в буфере.
+ * puuush — a screenshot of a region, an upload, a link in the clipboard.
  *
- * Приложение живёт в трее и не показывает главного окна: всё делается хоткеем
- * и меню. Окно настроек открывается отдельно и по умолчанию закрывается в трей.
+ * The app lives in the tray and shows no main window: everything is done with
+ * a hotkey and a menu. The settings window opens separately and by default
+ * closes back into the tray.
  */
 
 const path = require('node:path');
@@ -57,16 +58,17 @@ if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 let tray = null;
 
 /**
- * Есть ли в системе трей, который реально что-то покажет.
+ * Whether the system has a tray that will really show something.
  *
- * Конструктор `new Tray()` без системного трея не бросает исключение: он
- * молча создаёт объект, который ничего не рисует. Если ориентироваться на
- * него, приложение останется невидимым, и выйти из него будет нечем.
- * На Linux иконка трея живёт через StatusNotifier поверх сессионной шины
- * DBus, поэтому проверяем её наличие.
+ * The `new Tray()` constructor without a system tray does not throw: it
+ * quietly creates an object that draws nothing. If we trust it, the app
+ * stays invisible, and there is no way to quit it. On Linux the tray icon
+ * lives through StatusNotifier over the session DBus bus, so we check that
+ * it is there.
  *
- * Слепой случай, который честно не закрывается кодом: GNOME без расширения
- * AppIndicator. Шина DBus там есть, трея нет, проверка скажет «есть».
+ * The blind case that the code honestly cannot cover: GNOME without the
+ * AppIndicator extension. The DBus bus is there, the tray is not, and the
+ * check will say "yes".
  */
 function trayAvailable() {
   if (process.platform !== 'linux') return true;
@@ -79,38 +81,39 @@ let galleryWin = null;
 // or history. The renderer never supplies an arbitrary filesystem path.
 let busy = false;
 
-// Запись экрана. Живёт одна: две записи одновременно делили бы и звук, и
-// файл, и человеку всё равно нужна одна.
+// Screen recording. There is only one: two recordings at once would share
+// both the sound and the file, and the user only needs one anyway.
 //
-// Два знака, а не один: recorder живёт и пока готовый файл уходит на
-// сервер, а recording говорит, идёт ли запись сейчас. Хоткей должен
-// останавливать запись, а не ждать конца загрузки.
+// Two flags, not one: the recorder lives while the finished file is going
+// to the server, and recording says whether a recording is going on right
+// now. The hotkey has to stop the recording, not wait for the upload to end.
 let recorder = null;
 let recording = false;
-// Рамка и панель записи, пока она идёт.
+// The recording frame and panel, while it runs.
 let chrome = null;
 let chromeTimer = null;
 let trayBlink = null;
-// Сколько файлов сейчас грузится: пока хоть один, иконка показывает работу.
+// How many files are uploading right now: while there is at least one, the
+// icon shows work.
 let uploadsInFlight = 0;
-// Запись на паузе: трей и панель должны показывать одно и то же.
+// The recording is paused: the tray and the panel must show the same thing.
 let recordingPaused = false;
-// Между нажатием хоткея и стартом идёт выбор области: второй хоткей в это
-// время не должен считать, что запись уже идёт.
+// Between the hotkey press and the start there is the region pick: a second
+// hotkey press in that time must not think a recording is already going on.
 let recordingStarting = false;
 
-// Локальная раздача свежих файлов: ссылка работает сразу, без ожидания
-// загрузки на сервер.
+// The local sharing of the fresh files: the link works right away, without
+// waiting for the upload to the server.
 let localServer = null;
 
 // ---------------------------------------------------------------------------
-// Загрузка
+// Uploading
 // ---------------------------------------------------------------------------
 
-// Последняя ошибка и последняя ссылка. Уведомления на голом Linux без
-// notification-daemon не показываются вообще, поэтому статус должен быть виден
-// ещё и в трее: иначе пользователь не узнает ни о сбое, ни о том, куда ушёл
-// скриншот.
+// The last error and the last link. Notifications on a bare Linux without a
+// notification-daemon are not shown at all, so the status has to be visible
+// in the tray too: otherwise the user learns neither about the failure nor
+// about where the screenshot went.
 let lastError = null;
 let lastUpload = null;
 
@@ -124,25 +127,27 @@ function clearError() {
   buildTrayMenu();
 }
 
-/** Уведомление, молча пропускаемое там, где его показывать нечем. */
+/** A notification, silently skipped where there is nothing to show it with. */
 function notify(title, body) {
   try {
     if (!Notification.isSupported()) return;
     new Notification({ title, body, silent: true }).show();
   } catch (e) {
-    // Уведомление — вежливость, а не работа: его отказ не должен ломать
-    // снимок или запись.
+    // The notification is a courtesy, not the work: its failure must not
+    // break the shot or the recording.
   }
 }
 
 /**
- * Кладёт ссылку в буфер, но никогда не теряет её из-за буфера.
+ * Puts the link into the clipboard, but never loses it because of the
+ * clipboard.
  *
- * Проверять приходится не по факту исключения, а по чтению обратно. На X11 без
- * менеджера буфера `writeText` отрабатывает без ошибки, а содержимое выделения
- * тут же умирает: приложение сообщает «ссылка в буфере», а вставить нечего.
- * На macOS и Windows такого нет, но проверка дешёвая и снимает целый класс
- * «молча сломалось».
+ * We have to check by reading it back, not by the fact of an exception. On
+ * X11 without a clipboard manager `writeText` goes through without an error,
+ * and the content of the selection dies right away: the app says "the link is
+ * in the clipboard", and there is nothing to paste. macOS and Windows do not
+ * do this, but the check is cheap and takes out a whole class of "silently
+ * broken".
  */
 async function deliverToClipboard(url, what = t('clipboard.what.link')) {
   let why = '';
@@ -156,9 +161,9 @@ async function deliverToClipboard(url, what = t('clipboard.what.link')) {
 
   noteError(t('note.clipboardFailed', { what }));
   notify('puuush', `${t('note.clipboardFailed', { what })}\n${url}`);
-  // Не модальный диалог поверх чужого окна (он уводил фокус ровно посреди
-  // предложения): интерактивная плашка спасения висит в углу, пока ссылку
-  // не скопируют кнопкой или не закроют руками.
+  // Not a modal dialog over someone else's window (it took the focus right
+  // in the middle of a sentence): an interactive rescue plate hangs in the
+  // corner until the link is copied with the button or closed by hand.
   showToast(t('clipboard.title'), t('clipboard.detail', { url, why }), 0, 'warning', {
     copyText: url,
     copyLabel: t('clipboard.copy'),
@@ -168,18 +173,18 @@ async function deliverToClipboard(url, what = t('clipboard.what.link')) {
 }
 
 /**
- * Очереди загрузок.
+ * The upload queues.
  *
- * Две загрузки одновременно — это снимок во время записи встречи или
- * двойной клик по файлу. Раньше вторая просто отказывала с «предыдущая
- * загрузка ещё идёт», и ссылка на неё терялась. Теперь у снимков и записей
- * отдельные очереди: каждая рано или поздно получает свою ссылку, но
- * длинная запись не задерживает короткий снимок.
+ * Two uploads at once is a shot taken during the recording of a meeting, or
+ * a double click on a file. The second used to simply refuse with "the
+ * previous upload is still running", and the link to it was lost. Now the
+ * shots and the recordings have separate queues: each gets its own link
+ * sooner or later, but a long recording does not hold up a short shot.
  */
 let quickUploadChain = Promise.resolve();
 let videoUploadChain = Promise.resolve();
 
-/** Запись встречи не должна задерживать следующий снимок. */
+/** A recording of a meeting must not hold up the next shot. */
 function uploadLane(filePath) {
   return /\.(webm|mp4|mkv|mov|m4v|avi)$/i.test(filePath)
     ? videoUploadChain
@@ -187,13 +192,13 @@ function uploadLane(filePath) {
 }
 
 /**
- * Локальная ссылка на файл.
+ * A local link to the file.
  *
- * Файл уже лежит на диске, и человек может открыть его прямо сейчас. Это
- * подстраховка к основной ссылке: если загрузка на сервер идёт долго или
- * сервер недоступен, короткая локальная ссылка всё равно работает.
+ * The file is already on the disk, and the user can open it right now. This
+ * is a safety net for the main link: if the upload to the server takes long
+ * or the server is unreachable, the short local link still works.
  *
- * Возвращает null, если локальный сервер не поднят: тогда лишних слов нет.
+ * Returns null if the local server is not up: then there are no extra words.
  */
 function localLink(filePath) {
   if (!localServer) return null;
@@ -205,13 +210,14 @@ function localLink(filePath) {
 }
 
 function uploadAndDeliver(filePath, opts = {}) {
-  // Снимки и записи идут в разных очередях. Иначе скриншот, снятый во время
-  // загрузки часовой встречи, ждал бы сотни мегабайт и ссылка появлялась бы
-  // через минуты — ровно то, чего горячая клавиша не должна делать.
+  // The shots and the recordings go into different queues. Otherwise a
+  // screenshot taken during the upload of an hour-long meeting would wait
+  // for hundreds of megabytes, and the link would appear minutes later —
+  // exactly what a hotkey must not do.
   //
-  // Внутри каждой очереди порядок сохраняется, а ошибка одной загрузки не
-  // останавливает следующую. Две очереди — это не больше двух передач: своя
-  // машина и облачные хостинги спокойно принимают их одновременно.
+  // The order inside each queue is kept, and the failure of one upload does
+  // not stop the next one. Two queues are no more than two transfers: your
+  // own machine and the cloud hosts take them at the same time just fine.
   const isVideo = /\.(webm|mp4|mkv|mov|m4v|avi)$/i.test(filePath);
   const task = uploadLane(filePath).then(() => doUploadAndDeliver(filePath, opts));
   const next = task.catch(() => {});
@@ -221,14 +227,16 @@ function uploadAndDeliver(filePath, opts = {}) {
 }
 
 async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), maxBytes = 0 } = {}) {
-  // Сбой приватных целей: своего сервера или S3. По нему главный процесс
-  // узнаёт, что файл уехал в публичный интернет, если уехал.
+  // The failure of the private targets: the own server or S3. The main
+  // process uses it to find out that the file went off into the public
+  // internet, if it did.
   let privFailed = null;
   beginUpload();
   try {
-    // Сначала читаем настройки, потом смотрим на ошибку. Порядок был наоборот,
-    // и поломка, случившаяся уже после запуска, проходила мимо защиты: первый
-    // запуск уходил на публичный хостинг, и только следующий был заблокирован.
+    // We read the settings first and look at the error afterwards. The order
+    // was the other way round, and a breakage that happened after the start
+    // slipped past the protection: the first run went to a public host, and
+    // only the next one was blocked.
     const s = store.getSettings();
     if (store.brokenReason()) {
       throw new Error(t('upload.settingsBroken'));
@@ -240,21 +248,24 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
       own: s.own,
       s3: s.s3,
       order: s.hostOrder,
-      // Запись встречи весит сотни мегабайт, и потолок публичных хостингов
-      // тут неприменим: свой сервер примет столько, сколько настроен.
+      // A recording of a meeting weighs hundreds of megabytes, and the
+      // ceiling of the public hosts does not apply here: the own server
+      // takes as much as it is configured for.
       ...(maxBytes ? { maxBytes } : {}),
-      // Сбой приватных целей главный процесс узнаёт из результата publish(),
-      // а не из текста шага: текст переводится, и совпадение перестало бы
-      // работать. Здесь шаг только показывается человеку.
+      // The main process learns about the failure of the private targets
+      // from the result of publish(), and not from the text of the step:
+      // the text is translated, and the match would stop working. Here the
+      // step is only shown to the user.
       onStep: (m) => broadcast('puuush:progress', { state: 'step', message: m }),
     });
 
-    // Свой сервер или S3 могли отказать: publish() знает это по факту,
-    // а не по тексту.
+    // The own server or S3 may have refused: publish() knows that by the
+    // fact, and not by the text.
     privFailed = r.ownFailed || r.s3Failed || null;
 
-    // Понижение приватности должно быть заметно. Иначе режим «авто» тихо
-    // отправляет скриншот в публичный интернет, и человек об этом не знает.
+    // The drop of privacy has to be noticeable. Otherwise the "auto" mode
+    // quietly sends the screenshot into the public internet, and the user
+    // does not know about it.
     if (privFailed && r.host !== 'own' && r.host !== 's3') {
       const msg = t('note.privacyDowngraded', { reason: privFailed, host: r.host });
       noteError(msg);
@@ -265,9 +276,9 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
 
     const copied = await deliverToClipboard(r.url);
     lastUpload = { url: r.url, host: r.host, at: Date.now() };
-    // Локальная ссылка: файл уже на диске, и она работает прямо сейчас.
-    // Если локальные копии не хранятся, файл скоро исчезнет, и ссылка будет
-    // мёртвой: показывать её нельзя.
+    // The local link: the file is already on the disk, and it works right
+    // now. If the local copies are not kept, the file will be gone soon,
+    // and the link will be dead: it must not be shown.
     const local = store.getSettings().keepLocalCopy ? localLink(filePath) : null;
     store.addHistory({
       url: r.url, host: r.host, temp: r.temp, file: filePath, source,
@@ -275,8 +286,9 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
       localUrl: local ? local.url : null,
     });
     buildTrayMenu();
-    // Лёгкое «лежит в буфере» вместо системного уведомления: его видно сразу.
-    // Системное остаётся для случая, когда буфер занят и ссылку надо забрать.
+    // A light "it is in the clipboard" instead of a system notification: it
+    // is seen at once. The system one stays for the case where the
+    // clipboard is busy and the link has to be picked up.
     if (copied) {
       const downgraded = !!(privFailed && r.host !== 'own' && r.host !== 's3');
       showToast(
@@ -297,9 +309,10 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
       localUrl: local ? local.url : null,
     });
     if (s.openAfterUpload) shell.openExternal(r.url);
-    // Окно настроек читает copied и privacyDowngraded. Раньше наружу уходил
-    // результат publish(), где этих полей нет, и окно писало «скопировано»
-    // даже после системного диалога «буфер занят».
+    // The settings window reads copied and privacyDowngraded. The result of
+    // publish() used to go out, and it does not have those fields, so the
+    // window wrote "copied" even after the system "clipboard is busy"
+    // dialog.
     return {
       url: r.url, host: r.host, temp: !!r.temp, size: r.size,
       copied, privacyDowngraded: !!(privFailed && r.host !== 'own' && r.host !== 's3'),
@@ -310,8 +323,8 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
     showToast(t('toast.failed'), e.message, 5200, 'error');
     notify('puuush', t('note.failed', { error: e.message }));
     broadcast('puuush:progress', { state: 'error', message: e.message });
-    // Человек уже получил это сообщение: вызывающий, у которого свой
-    // уведомитель (снимок по хоткею), не должен показывать его второй раз.
+    // The user has already got this message: the caller, which has its own
+    // notifier (a shot by the hotkey), must not show it a second time.
     e.reported = true;
     throw e;
   } finally {
@@ -320,11 +333,12 @@ async function doUploadAndDeliver(filePath, { source = t('ui.field.snapshot'), m
 }
 
 /**
- * Иконка трея на время загрузки.
+ * The tray icon while the upload runs.
  *
- * Пока файл уходит на сервер, человек должен видеть, что работа идёт: у
- * записи встречи это минуты, и молчащая иконка читается как «ничего не
- * происходит». Запись при этом важнее: пока она идёт, иконка мигает красным.
+ * While the file is going to the server, the user has to see that the work
+ * is going on: for a recording of a meeting that is minutes, and a silent
+ * icon reads as "nothing is happening". The recording matters more though:
+ * while it runs, the icon blinks red.
  */
 function beginUpload() {
   uploadsInFlight += 1;
@@ -341,31 +355,34 @@ function endUpload() {
 
 function broadcast(channel, payload) {
   for (const w of BrowserWindow.getAllWindows()) {
-    // Окно могло закрыться между getAllWindows и send: окно выбора живёт
-    // секунды, и отправка в него — обычное дело. Без try/catch «Object has
-    // been destroyed» уходило в необработанное исключение главного процесса.
+    // The window could have closed between getAllWindows and send: the
+    // picker window lives for seconds, and sending into it is a normal
+    // thing. Without try/catch "Object has been destroyed" went into an
+    // unhandled exception of the main process.
     try {
       if (!w.isDestroyed() && w.webContents && !w.webContents.isDestroyed()) {
         w.webContents.send(channel, payload);
       }
     } catch (e) {
-      /* окна уже нет, и отправлять в него некому */
+      /* the window is already gone, and there is no one to send to */
     }
   }
 }
 
 /**
- * Снимок экрана -> область -> загрузка -> буфер. Режим 'image' ничего не
- * грузит и кладёт в буфер саму картинку: ссылки у него нет, истории тоже.
+ * A screen shot -> region -> upload -> clipboard. The 'image' mode uploads
+ * nothing and puts the picture itself into the clipboard: it has no link and
+ * no history either.
  */
 async function shoot(mode = 'link') {
-  // Человек выбрал в настройках, что делать со снимком. Основная горячая
-  // клавиша ведёт себя так же, а вторая остаётся явным «картинку в буфер».
+  // The user chose in the settings what to do with a shot. The main hotkey
+  // behaves the same way, and the second one stays an explicit "the picture
+  // into the clipboard".
   if (mode === 'link' && store.getSettings().photoMode === 'clipboard') mode = 'image';
   if (busy) {
-    // Занят только выбор области. Загрузка предыдущего снимка больше не
-    // блокирует следующий: снимок встаёт в свою очередь, а окно выбора
-    // можно открыть сразу.
+    // Only the region pick is busy. The upload of the previous shot does not
+    // block the next one any more: the shot joins its own queue, and the
+    // picker window can be opened right away.
     notify('puuush', t('note.shotStillPicking'));
     return;
   }
@@ -382,9 +399,9 @@ async function shoot(mode = 'link') {
     }
     return;
   } finally {
-    // Флаг отпускается сразу после выбора области. Дальше снимок идёт на
-    // сервер в фоне, иначе занятая сеть запирала бы саму возможность снять
-    // следующий кадр.
+    // The flag is released right after the region pick. The shot then goes
+    // to the server in the background, otherwise a busy network would lock
+    // out the very possibility of taking the next frame.
     busy = false;
   }
   if (!shot) return; // Esc
@@ -395,9 +412,9 @@ async function shoot(mode = 'link') {
     height: shot.height,
   });
   try {
-    // Редактор открывается до отправки и сам ничего не шлёт: он возвращает
-    // действие и кладёт готовый PNG на место снимка. Отмена в нём — это
-    // отказ от снимка, а не «отправить как есть».
+    // The editor opens before the upload and sends nothing itself: it
+    // returns an action and puts the finished PNG in the place of the shot.
+    // A cancel in it is a refusal of the shot, and not "send it as it is".
     const page = store.getSettings().editor !== false ? builtRendererPage('editor.html') : null;
     if (page) {
       const edited = await openEditor(shot.path, {
@@ -425,7 +442,7 @@ async function shoot(mode = 'link') {
           store.addHistory({ file: shot.path, source: t('ui.field.snapshot'), host: 'disk' });
           buildTrayMenu();
         } catch (e) {
-          /* запись снимка в буфер уже успешна; сбой индекса не должен её отменять */
+          /* the shot is already in the clipboard; a failed index must not cancel it */
         }
       }
       showToast(t('toast.image'), `${shot.width} × ${shot.height}`);
@@ -440,31 +457,32 @@ async function shoot(mode = 'link') {
       broadcast('puuush:progress', { state: 'error', message: msg });
     }
   } finally {
-    // Раньше копия удалялась только после успеха, и опция «хранить локальные
-    // копии» обещала больше, чем делала. Теперь правило одно для обоих
-    // случаев: выключена — удаляем всегда.
+    // The copy used to be deleted only after a success, and the "keep the
+    // local copies" option promised more than it did. Now the rule is one
+    // for both cases: turned off — we always delete.
     if (!store.getSettings().keepLocalCopy) discard(shot.path);
   }
 }
 
-/** Удаляет локальный снимок, не давая сбою затереть результат. */
+/** Deletes the local shot, without letting a failure wipe out the result. */
 function discard(filePath) {
   try {
     fs.unlinkSync(filePath);
   } catch (e) {
-    /* файла уже нет, это не ошибка */
+    /* the file is already gone, that is not an error */
   }
 }
 
 // ---------------------------------------------------------------------------
-// Запись экрана
+// Screen recording
 // ---------------------------------------------------------------------------
 
 /**
- * Запись встречи: экран, микрофон и, где умеем, системный звук.
+ * A recording of a meeting: the screen, the microphone and, where we can,
+ * the system sound.
  *
- * Запись идёт в файл, а не в буфер: файл переживает перезагрузку приложения
- * и кладётся в тот же каталог, что и снимки.
+ * The recording goes into a file, and not into the clipboard: a file
+ * survives a restart of the app and lands in the same folder as the shots.
  */
 async function startRecording() {
   if (recorder || recordingStarting) {
@@ -480,22 +498,22 @@ async function startRecording() {
   recorder = mine;
   recording = true;
   broadcast('puuush:progress', { state: 'recording' });
-  // Меню трея показывает «остановить», а не «начать».
+  // The tray menu shows "stop", and not "start".
   buildTrayMenu();
 
   try {
-    // Ждём только начала записи. Раньше здесь ждали её конца, и кнопка в
-    // настройках оставалась занятой весь час, а второе нажатие хоткея не
-    // могло остановить запись.
+    // We wait only for the start of the recording. It used to wait for its
+    // end here, and the button in the settings stayed busy for a whole
+    // hour, and a second press of the hotkey could not stop the recording.
     const chosenScreen = s.recordScreen || (s.recordAllScreens === true ? 'all' : 'cursor');
     const area = s.recordArea || 'screen';
-    // Область выбирается тем же окном, что и снимок: отдельного выбора для
-    // записи человеку учить не нужно.
+    // The region is picked by the same window as the shot: the user does
+    // not have to learn a separate pick for the recording.
     let region = null;
     if (area === 'region') {
       region = await pickArea();
       if (!region) {
-        // Esc в окне выбора: это отмена, а не ошибка.
+        // Esc in the picker window: that is a cancel, and not an error.
         recordingStarting = false;
         if (recorder === mine) recorder = null;
         recording = false;
@@ -534,21 +552,22 @@ async function startRecording() {
 
   recordingStarting = false;
   notify('puuush', t('rec.started'));
-  // Рамка на записываемом экране и панель с таймером: иначе непонятно ни
-  // что запись идёт, ни какой экран попал в кадр, ни как её остановить без
-  // хоткея.
+  // The frame on the recorded screen and the panel with the timer: otherwise
+  // it is unclear whether the recording runs, which screen made it into the
+  // frame, and how to stop it without the hotkey.
   startChrome(mine);
   startTrayBlink();
 
-  // Кто держит обещание файла, тот его и загружает. Обещание одно:
-  // остановка по хоткею и автоостановка по таймеру ведут к нему же, и
-  // файл уходит на сервер ровно один раз.
+  // Whoever holds the promise of the file uploads it. There is one promise:
+  // the stop by the hotkey and the automatic stop by the timer lead to it as
+  // well, and the file goes to the server exactly once.
   mine.whenDone()
     .then(async (r) => {
       if (!r) return;
-      // Файл готов, запись больше не идёт: рамку, панель и мигание убираем
-      // сразу. Ждать загрузки нельзя: встреча на гигабайт едет минутами, а
-      // всё это время человек видел бы красную рамку вокруг экрана.
+      // The file is ready, the recording is over: the frame, the panel and
+      // the blinking go away at once. We cannot wait for the upload: a
+      // meeting of a gigabyte takes minutes, and all that time the user
+      // would see a red frame around the screen.
       if (recorder === mine) recorder = null;
       recording = false;
       recordingPaused = false;
@@ -573,24 +592,25 @@ async function startRecording() {
   return { recording: true };
 }
 
-/** Остановить запись. Файл забирает та же ветка, что и при автоостановке. */
+/** Stop the recording. The file is taken by the same branch as on the auto-stop. */
 async function stopRecording() {
   if (recordingStarting) return;
   if (!recording || !recorder) return;
   const mine = recorder;
   try {
-    // Файл сохраняется и отдаётся дальше тем же обещанием, что и при
-    // автоостановке по таймеру. Загрузка делается ровно один раз: тот, кто
-    // ждёт обещание, и есть единственный загрузчик.
+    // The file is saved and handed on by the same promise as on the
+    // automatic stop by the timer. The upload happens exactly once: the one
+    // who waits for the promise is the single uploader.
     await mine.stop();
   } catch (e) {
     const msg = String((e && e.message) || e);
     noteError(t('rec.failed', { error: msg }));
     notify('puuush', t('rec.failed', { error: msg }));
   } finally {
-    // Запись закончилась: трей снова предлагает начать, а не остановить.
-    // Файл всё ещё уходит на сервер в фоне, но это уже не запись, и
-    // следующая запись не должна ждать чужую загрузку.
+    // The recording is over: the tray offers to start again, not to stop.
+    // The file still goes to the server in the background, but that is no
+    // longer a recording, and the next recording must not wait for someone
+    // else's upload.
     if (recorder === mine) recorder = null;
     recording = false;
     recordingPaused = false;
@@ -601,26 +621,28 @@ async function stopRecording() {
 }
 
 /**
- * Куда девать готовую запись.
+ * Where to put the finished recording.
  *
- * Настройка recordTarget говорит, что делать с файлом: загрузить и дать
- * ссылку, оставить файлом на диске или и то и другое. При 'disk' ссылки нет
- * вовсе, и человеку показывается путь: файл уже лежит в папке снимков.
+ * The recordTarget setting says what to do with the file: upload it and give
+ * a link, leave it as a file on disk, or both. With 'disk' there is no link
+ * at all, and the user is shown the path: the file is already in the folder
+ * of the shots.
  */
 async function deliverRecording(filePath, s) {
   const mode = s.videoMode === 'disk' || s.videoMode === 'clipboard' ? s.videoMode : 'link';
   if (mode === 'disk' || mode === 'clipboard') {
-    // Файл остаётся на диске: ссылки здесь нет вовсе.
+    // The file stays on the disk: there is no link here at all.
     let copied = false;
     if (mode === 'clipboard') copied = await copyFileToClipboard(filePath);
-    // Если файл в буфер положить не удалось (не Windows или система
-    // отказала), копируем хотя бы путь: человек не останется без ничего.
+    // If the file could not be put into the clipboard (not Windows, or the
+    // system refused), we at least copy the path: the user is not left with
+    // nothing.
     if (!copied) await deliverToClipboard(filePath);
     try {
       store.addHistory({ file: filePath, source: t('ui.field.recording'), host: 'disk' });
       buildTrayMenu();
     } catch (e) {
-      /* запись уже сохранена; сбой индекса не должен её объявлять неудачной */
+      /* the recording is already saved; a failed index must not call it a failure */
     }
     showToast(t('toast.recordSaved'), path.basename(filePath));
     notify('puuush', t('rec.savedToDisk', { file: filePath }));
@@ -632,19 +654,19 @@ async function deliverRecording(filePath, s) {
     source: t('ui.field.recording'),
     maxBytes: MAX_VIDEO_UPLOAD,
   });
-  // Облако без локальной копии: запись встречи на гигабайт не должна лежать
-  // на диске дважды, если человек не просил оставить копию.
+  // The cloud without a local copy: a recording of a meeting of a gigabyte
+  // must not lie on the disk twice, if the user did not ask to keep a copy.
   if (!s.keepLocalCopy) discard(filePath);
   return res;
 }
 
 /**
- * Положить файл в буфер обмена как файл, а не как текст.
+ * Put the file into the clipboard as a file, and not as text.
  *
- * Electron так не умеет: clipboard.write() знает текст, картинку и разметку,
- * но не список файлов. В Windows это делает Set-Clipboard из PowerShell,
- * который запускается скрыто: окно консоли поверх встречи было бы хуже, чем
- * отсутствие функции.
+ * Electron cannot do that: clipboard.write() knows text, a picture and
+ * markup, but not a list of files. On Windows that is done by Set-Clipboard
+ * from PowerShell, which is started hidden: a console window over the
+ * meeting would be worse than the missing feature.
  */
 function copyFileToClipboard(filePath) {
   return new Promise((resolve) => {
@@ -665,7 +687,7 @@ function copyFileToClipboard(filePath) {
   });
 }
 
-/** Рамка и панель записи: показать в начале и обновлять до конца. */
+/** The recording frame and panel: show at the start, update until the end. */
 function startChrome(mine) {
   stopChrome();
   const displays = typeof mine.frameBounds === 'function'
@@ -698,7 +720,7 @@ function stopChrome() {
   }
 }
 
-/** Иконка трея мигает, пока идёт запись. */
+/** The tray icon blinks while the recording runs. */
 function startTrayBlink() {
   stopTrayBlink();
   if (!tray || (typeof tray.isDestroyed === 'function' && tray.isDestroyed())) return;
@@ -721,7 +743,7 @@ function stopTrayBlink() {
   }
 }
 
-/** Пауза: запись открыта, но куски не пишутся и время не растёт. */
+/** Pause: the recording is open, but no chunks are written and the time does not grow. */
 function pauseRecording() {
   if (!recorder || !recording || recordingPaused) return false;
   if (!recorder.pause()) return false;
@@ -743,7 +765,7 @@ function resumeRecording() {
 }
 
 // ---------------------------------------------------------------------------
-// Трей
+// Tray
 // ---------------------------------------------------------------------------
 
 function trayImage(state = 'idle') {
@@ -765,8 +787,9 @@ function historyMenu() {
   if (!items.length) return [{ label: t('tray.historyEmpty'), enabled: false }];
   const loc = getLang() === 'ru' ? 'ru-RU' : 'en-GB';
   const menu = items.map((h) => {
-    // Подпись — имя файла и время, а не URL: в чате видно, что вставляешь.
-    // Не сегодняшнее — с датой: «14:02» вчера и сегодня не отличить.
+    // The label is the file name and the time, and not a URL: in a chat it
+    // is visible what you are pasting. Not today's — with the date: "14:02"
+    // yesterday and today cannot be told apart.
     const name = h.file ? path.basename(h.file) : h.url;
     const d = new Date(h.at);
     const when = d.toDateString() === new Date().toDateString()
@@ -786,8 +809,9 @@ function historyMenu() {
     menu.push({ label: t('tray.gallery'), click: openGallery });
   }
   menu.push({ type: 'separator' });
-  // Очистка сносит ссылки — продукт приложения; файлы на диске остаются.
-  // Подтверждение здесь обязательное, а не вежливость.
+  // The clearing takes the links away — that is the product of the app; the
+  // files on the disk stay. The confirmation here is mandatory, and not a
+  // courtesy.
   menu.push({
     label: t('tray.historyClear'),
     click: async () => {
@@ -808,10 +832,11 @@ function historyMenu() {
 }
 
 /**
- * Подпись хостинга для человека.
+ * The name of the host for the user.
  *
- * Внутренние имена хостингов не переводятся, но человек их видит: в трее, в
- * истории и в сообщении о понижении приватности.
+ * The internal names of the hosts are not translated, but the user sees
+ * them: in the tray, in the history and in the message about the drop of
+ * privacy.
  */
 function hostLabel(name) {
   const key = `host.${name}`;
@@ -819,14 +844,15 @@ function hostLabel(name) {
   return label === key ? name : label;
 }
 
-/** Комбинация для человека в подсказке трея: акселератор Electron вслух не читают. */
+/** The combination for the user in the tray hint: the Electron accelerator is not read aloud. */
 function prettyHotkey(h) {
   return String(h || '').replaceAll('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl');
 }
 
 function buildTrayMenu() {
   if (!tray) return;
-  // Трей мог быть уничтожен системой (перезапуск оболочки, смена сессии).
+  // The tray could have been destroyed by the system (a restart of the
+  // shell, a change of the session).
   if (typeof tray.isDestroyed === 'function' && tray.isDestroyed()) {
     tray = null;
     return;
@@ -891,8 +917,9 @@ function buildTrayMenu() {
             const res = await uploadAndDeliver(f, { source: path.basename(f) }).catch(() => null);
             if (res && res.url) uploaded.push(res.url);
           }
-          // По одной ссылке буфер не удержит: последняя затирает остальные.
-          // Несколько файлов — список целиком одной вставкой и честная сводка.
+          // The clipboard cannot hold one link per file: the last one wipes
+          // out the others. Several files — the whole list in one paste and
+          // an honest summary.
           if (uploaded.length > 1) {
             await deliverToClipboard(uploaded.join('\n'));
             showToast(t('tray.multiDone', { count: uploaded.length }), uploaded[uploaded.length - 1]);
@@ -909,7 +936,7 @@ function buildTrayMenu() {
           try {
             await uploadAndDeliver(f, { source: t('upload.fromClipboard') });
           } catch (e) {
-            /* ссылка не вышла, но снимок пользователю ещё пригодится */
+            /* the link did not come out, but the shot is still of use to the user */
           } finally {
             if (!store.getSettings().keepLocalCopy) discard(f);
           }
@@ -925,9 +952,9 @@ function buildTrayMenu() {
 
 function startTray() {
   tray = new Tray(trayImage());
-  // Левый клик по иконке раньше не делал ничего: меню открывалось только
-  // правой кнопкой, и человек решал, что приложение зависло. В Windows у
-  // трея нет отдельного левого меню, поэтому левый клик показывает то же.
+  // The left click on the icon used to do nothing: the menu opened only on
+  // the right button, and the user decided the app had hung. Windows has no
+  // separate left menu for the tray, so the left click shows the same.
   tray.on('click', () => {
     if (tray && !(typeof tray.isDestroyed === 'function' && tray.isDestroyed())) tray.popUpContextMenu();
   });
@@ -965,11 +992,12 @@ function openSettings() {
   });
   win.once('ready-to-show', () => win.show());
   settingsWin = win;
-  // У окна настроек нет меню Electron: команды приложения остаются в трее.
+  // The settings window has no Electron menu: the commands of the app stay
+  // in the tray.
   win.setMenu(null);
   win.setMenuBarVisibility(false);
-  // Файл, брошенный мимо зоны загрузки, иначе уводит окно на этот файл, и
-  // интерфейс пропадает до перезапуска.
+  // A file dropped outside the upload zone otherwise takes the window to
+  // that file, and the interface disappears until a restart.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadFile(page);
@@ -979,7 +1007,7 @@ function openSettings() {
   return win;
 }
 
-/** Открывает историю файлов отдельным окном по запросу, не создавая main window. */
+/** Opens the history of the files in a separate window, without a main window. */
 function openGallery() {
   bindTitleBarOverlayRefresh();
   if (galleryWin && !galleryWin.isDestroyed()) {
@@ -1023,18 +1051,18 @@ function openGallery() {
 }
 
 // ---------------------------------------------------------------------------
-// Хоткей
+// Hotkey
 // ---------------------------------------------------------------------------
 
-/** Автозапуск есть только в macOS и Windows; на Linux вызов Electron молчит. */
+/** The autostart exists only on macOS and Windows; on Linux the call stays silent. */
 function applyLogin(s) {
   app.setLoginItemSettings({ openAtLogin: !!s.launchAtLogin });
 }
 
 /**
- * Занимает обе комбинации: со ссылкой и с одной картинкой. Возвращает, какая
- * из них заняла клавишу, чтобы окно настроек не показывало новую комбинацию
- * как работающую.
+ * Takes both combinations: with a link and with a single picture. Returns
+ * which of them took the key, so that the settings window does not show a
+ * new combination as a working one.
  */
 function applyHotkeys() {
   const { hotkey, imageHotkey, recordHotkey, pauseHotkey } = store.getSettings();
@@ -1043,12 +1071,13 @@ function applyHotkeys() {
     hotkey: takeHotkey(hotkey, () => shoot('link')),
     imageHotkey: takeHotkey(imageHotkey, () => shoot('image')),
     recordHotkey: takeHotkey(recordHotkey, () => {
-      // Тот же хоткей и начинает, и заканчивает: человек не должен искать
-      // вторую комбинацию, чтобы остановить запись.
+      // The same hotkey both starts and ends: the user should not have to
+      // look for a second combination to stop the recording.
       if (recording) stopRecording();
       else startRecording();
     }),
-    // Пауза — отдельная, необязательная: пустая значит «только с панели».
+    // The pause is a separate, optional one: empty means "only from the
+    // panel".
     pauseHotkey: pauseHotkey
       ? takeHotkey(pauseHotkey, () => {
           if (!recording) return;
@@ -1061,11 +1090,11 @@ function applyHotkeys() {
   return applied;
 }
 
-/** Занимает одну комбинацию. Отказ не молчит: о нём знают окно и уведомление. */
+/** Takes one combination. The refusal is not silent: the window and the notification know. */
 function takeHotkey(hotkey, onPress) {
-  // Хоткей без модификатора (просто «A» или «Enter») перехватывает клавишу у
-  // всех приложений сразу. Такое легко записать в поле настроек и поверить в
-  // это, поэтому отсекаем здесь, а не только в интерфейсе.
+  // A hotkey without a modifier (just "A" or "Enter") intercepts the key
+  // from every app at once. It is easy to type one into the settings field
+  // and believe it, so we cut it off here, and not only in the interface.
   if (!hasModifier(hotkey)) {
     notify('puuush', t('note.noModifier', { hotkey }));
     return false;
@@ -1078,10 +1107,11 @@ function takeHotkey(hotkey, onPress) {
     ok = false;
   }
   if (!ok) {
-    // Не молчим: неработающий хоткей — это ровно то, из-за чего приходят потом.
-    // Окно настроек сюда не открываем: приложение без главного окна не должно
-    // выскакивать на экран само. Причина видна в трее, в уведомлении и в
-    // открытом окне, если оно уже есть.
+    // We do not stay silent: a hotkey that does not work is exactly what
+    // the reports are about later. We do not open the settings window here:
+    // an app without a main window must not pop up on the screen on its
+    // own. The reason is visible in the tray, in the notification and in
+    // the open window, if there is one.
     noteError(t('note.hotkeyFailed', { hotkey }));
     notify('puuush', t('note.hotkeyTaken', { hotkey }));
     broadcast('puuush:progress', { state: 'error', message: t('note.hotkeyFailed', { hotkey }) });
@@ -1099,15 +1129,16 @@ function registerIpc() {
       try {
         return await fn(_e, ...args);
       } catch (err) {
-        // Уведомляем и пробрасываем дальше, чтобы рендерер увидел отказ.
-        // Раньше здесь возвращался null: проверка сервера показывала зелёный
-        // ответ на любую ошибку, а сбой сохранения настроек выглядел как
-        // успех и ломал окно до перезапуска.
+        // We notify and pass it on, so that the renderer sees the refusal.
+        // There used to be a null returned here: the server check showed a
+        // green answer to any error, and a failure of saving the settings
+        // looked like a success and broke the window until a restart.
         notify('puuush', String(err && err.message ? err.message : err));
         throw err;
       }
     });
-  // Синхронный ответ: язык нужен окну до первой отрисовки.
+  // A synchronous answer: the window needs the language before its first
+  // paint.
   ipcMain.on('puuush:lang', (e) => { e.returnValue = getLang(); });
   handle('puuush:get-settings', () => store.getSettings());
   handle('puuush:broken-settings', () => store.brokenReason());
@@ -1144,8 +1175,9 @@ function registerIpc() {
     return uploadAndDeliver(p, { source: path.basename(p) });
   });
   handle('puuush:upload-clipboard-image', async () => {
-    // Тот же путь, что и пункт меню трея, но доступный из окна: продукт
-    // обещает три равноправных способа, а в настройках были видны два.
+    // The same path as the item of the tray menu, but reachable from the
+    // window: the product promises three equal ways, and the settings only
+    // showed two.
     const img = await clip.readImage();
     if (!img) throw new Error(t('upload.noImageInClipboard'));
     const file = path.join(store.shotsDir(), `clip-${Date.now()}.png`);
@@ -1156,14 +1188,15 @@ function registerIpc() {
       discard(file);
       throw e;
     } finally {
-      // То же правило, что и у снимка с хоткея: выключил «Хранить снимки» —
-      // файл не остаётся, независимо от исхода.
+      // The same rule as for a shot by the hotkey: turned off "Keep the
+      // shots" — the file does not stay, whatever the outcome.
       if (!store.getSettings().keepLocalCopy) discard(file);
     }
   });
-  // --- запись экрана ---
-  // Каналы страницы записи: разметка, куски файла, команды. Вынесены в
-  // recorder.js, потому что относятся к записи, а не к окну настроек.
+  // --- screen recording ---
+  // The channels of the recording page: the layout, the chunks of the file,
+  // the commands. They are put into recorder.js, because they belong to the
+  // recording, and not to the settings window.
   registerRecorderIpc(() => recorder, { t, ipcMain });
   handle('puuush:start-recording', () => startRecording());
   handle('puuush:stop-recording', () => stopRecording());
@@ -1174,7 +1207,7 @@ function registerIpc() {
     recording,
     systemAudio: canCaptureSystemAudio(),
   }));
-  // Локальная ссылка на последний файл: работает, пока открыто приложение.
+  // A local link to the last file: it works while the app is open.
   handle('puuush:last-local', () => {
     const last = store.getHistory()[0];
     return (last && last.localUrl) || null;
@@ -1192,18 +1225,18 @@ function registerIpc() {
 
 
 // ---------------------------------------------------------------------------
-// Запуск
+// Startup
 // ---------------------------------------------------------------------------
 
-// Наружу — только для проверок: окно настроек и трей. Приложение от этого
-// ничего не получает, но проверка может открыть окно само и убедиться, что
-// оно не уходит на брошенный файл.
+// Outward — only for the checks: the settings window and the tray. The app
+// gets nothing out of it, but the check can open the window itself and make
+// sure it does not go to a dropped file.
 module.exports = { openSettings, startTray, applyHotkeys, runtimeState, shoot };
 
 /**
- * Что происходит с записью: для проверок и для самодиагностики.
+ * What happens to the recording: for the checks and for the self-diagnosis.
  *
- * Наружу отдаётся только чтение: ни один вызов отсюда ничего не меняет.
+ * Only reading goes out: no call from here changes anything.
  */
 function runtimeState() {
   return {
@@ -1217,17 +1250,17 @@ function runtimeState() {
 const cliIdx = process.argv.indexOf('--cli');
 const testIdx = process.argv.indexOf('--selftest');
 
-// Приложение живёт в трее, поэтому закрытие последнего окна (настроек, выбора
-// области, проверочного) не должно его убивать. Без этого обработчика Electron
-// выходит сам, и вспомогательное окно не успевает отработать.
+// The app lives in the tray, so closing the last window (the settings, the
+// region picker, the test one) must not kill it. Without this handler
+// Electron exits by itself, and the helper window does not get to finish.
 app.on('window-all-closed', () => {});
 
-// Выход во время записи сначала сохраняет файл.
+// Quitting during a recording saves the file first.
 //
-// Окно записи живёт до закрытия приложения. Если позволить ему исчезнуть
-// молча, обработчик закрытия считает запись сорванной и удалит недописанный
-// WebM. Пользователь нажал «выйти», а не «выбросить встречу», поэтому
-// остановка идёт тем же путём, что и по хоткею.
+// The recording window lives until the app is closed. If we let it vanish
+// silently, the close handler counts the recording as failed and deletes the
+// unfinished WebM. The user pressed "quit", and not "throw away the
+// meeting", so the stop goes the same way as the one by the hotkey.
 let quittingAfterRecording = false;
 let stoppingForQuit = false;
 app.on('before-quit', (event) => {
@@ -1247,59 +1280,65 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
   stopChrome();
   stopTrayBlink();
-  // Второй запуск приложения проходит через app.quit() до готовности, и
-  // вызов globalShortcut на этом этапе бросает необработанное исключение:
-  // «globalShortcut cannot be used before the app is ready». Воспроизведено
-  // двойным запуском. Проверяем готовность перед обращением к API.
+  // A second start of the app goes through app.quit() before it is ready,
+  // and the call to globalShortcut at that stage throws an unhandled
+  // exception: "globalShortcut cannot be used before the app is ready".
+  // Reproduced by a double start. We check the readiness before touching
+  // the API.
   if (app.isReady()) {
     try {
       globalShortcut.unregisterAll();
     } catch (e) {
-      /* снимать нечего, если ничего не занимали */
+      /* there is nothing to unregister, if nothing was taken */
     }
   }
-  // Локальная раздача держит сокет и файлы: закрываем её явно, иначе порт
-  // остаётся занятым до конца процесса, а карта файлов — в памяти.
+  // The local sharing holds a socket and the files: we close it explicitly,
+  // otherwise the port stays busy until the end of the process, and the map
+  // of the files stays in memory.
   if (localServer) {
     localServer.close().catch(() => {});
     localServer = null;
   }
 });
 
-// Фоновая утилита в трее: упасть из-за чужого обработчика хуже, чем пережить
-// ошибку. Исключение из обработчика пункта меню приходит сюда при нативной
-// диспетчеризации, и без этого перехвата приложение просто исчезает: иконки
-// нет, окна нет, хоткей мёртв, и понять почему нельзя.
+// A background utility in the tray: crashing because of someone else's
+// handler is worse than surviving the error. An exception from a menu item
+// handler arrives here under the native dispatch, and without this
+// interception the app simply disappears: no icon, no window, a dead hotkey,
+// and no way to tell why.
 process.on('uncaughtException', (e) => {
   process.stderr.write(`uncaught exception: ${e && e.stack ? e.stack : e}\n`);
   try {
     noteError(t('note.internalError'));
     notify('puuush', t('note.failed', { error: e && e.message ? e.message : e }));
   } catch (ignored) {
-    /* даже сообщить об ошибке не получилось, молча продолжаем жить */
+    /* even reporting the error did not work, we silently go on living */
   }
 });
 
-// Отклонённое обещание без обработчика Electron показывает тем же модальным
-// окном «A JavaScript error occurred in the main process». Приложение в трее
-// не должно выкидывать такое окно поверх чужой работы из-за закрывшегося
-// окна выбора: пишем причину в лог и говорим об ошибке в трее.
+// A rejected promise without a handler makes Electron show the same modal
+// window "A JavaScript error occurred in the main process". The app in the
+// tray must not throw such a window over someone else's work because of a
+// closed picker window: we write the reason into the log and tell about the
+// error in the tray.
 process.on('unhandledRejection', (e) => {
   process.stderr.write(`unhandled rejection: ${e && e.stack ? e.stack : e}\n`);
   try {
     noteError(t('note.internalError'));
   } catch (ignored) {
-    /* трей мог быть уже уничтожен */
+    /* the tray might have been destroyed already */
   }
 });
 
 if (cliIdx !== -1 || testIdx !== -1) {
-  // Служебные режимы не берут single-instance lock: иначе запуск из скрипта,
-  // когда трей уже висит, молча вышел бы.
+  // The service modes do not take the single-instance lock: otherwise a
+  // start from a script, when the tray is already hanging, would silently
+  // exit.
   //
-  // Без дисплея Electron умирает на инициализации Ozone ещё до whenReady(),
-  // и пользователь видит стек ошибок вместо внятного объяснения. Проверяем
-  // сами и говорим человеческим языком, чем запускать в таком окружении.
+  // Without a display Electron dies on the initialization of Ozone even
+  // before whenReady(), and the user sees a stack of errors instead of a
+  // clear explanation. We check it ourselves and say in plain words what to
+  // run in such an environment.
   const headless = process.platform === 'linux' &&
     !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
   if (headless && cliIdx !== -1) {
@@ -1323,13 +1362,14 @@ if (cliIdx !== -1 || testIdx !== -1) {
     app.whenReady().then(async () => {
       registerIpc();
 
-      // Первый запуск определяем до чтения настроек: файла ещё нет.
+      // The first run is decided before reading the settings: the file is not
+      // there yet.
       const firstRun = !fs.existsSync(path.join(app.getPath('userData'), 'settings.json'));
-      // Настройки читаем первыми: ошибка появляется именно при чтении файла,
-      // и запрос до него всегда давал пустоту.
+      // The settings are read first: the error appears exactly when the file
+      // is read, and a request before it always came back empty.
       const s = store.getSettings();
-      // Язык включаем до первой строки, которую человек прочитает: трей,
-      // меню и уведомления.
+      // The language is switched on before the first line the user reads:
+      // the tray, the menu and the notifications.
       setLang(s.lang);
       applyTheme();
       const broken = store.brokenReason();
@@ -1338,18 +1378,18 @@ if (cliIdx !== -1 || testIdx !== -1) {
         notify('puuush', t('note.brokenSettings', { reason: broken }));
       }
 
-      // Приложение живёт в трее. Трея в системе может не быть, и тогда ни
-      // значка, ни меню, ни способа выйти. В таком случае держим окно настроек
-      // на экране.
+      // The app lives in the tray. There may be no tray in the system, and
+      // then there is no icon, no menu and no way to quit. In that case we
+      // keep the settings window on the screen.
       //
-      // `new Tray()` без системного трея НЕ бросает исключение, он молча
-      // создаёт объект, который ничего не показывает. Ориентироваться на
-      // конструктор бессмысленно. На Linux иконка живёт через StatusNotifier
-      // поверх сессионной шины DBus: нет адреса шины, нет и трея.
+      // `new Tray()` without a system tray does NOT throw, it quietly
+      // creates an object that shows nothing. Trusting the constructor is
+      // pointless. On Linux the icon lives through StatusNotifier over the
+      // session DBus bus: no bus address, no tray.
       //
-      // Слепой случай остаётся: GNOME без расширения AppIndicator. Шина DBus
-      // есть, трея нет, проверка скажет «есть». Приложение вытащит горячей
-      // клавишей, но до настроек не добраться.
+      // The blind case stays: GNOME without the AppIndicator extension. The
+      // DBus bus is there, the tray is not, and the check will say "yes".
+      // The app gets out with the hotkey, but the settings are out of reach.
       const noTray = !trayAvailable();
       if (noTray) {
         app.dock?.show?.();
@@ -1360,8 +1400,8 @@ if (cliIdx !== -1 || testIdx !== -1) {
         app.dock?.hide?.();
       }
 
-      // Локальная раздача поднимается всегда: она ничего не стоит и даёт
-      // ссылку, которая работает сразу, даже если сервер недоступен.
+      // The local sharing is always brought up: it costs nothing and gives
+      // a link that works at once, even if the server is unreachable.
       try {
         localServer = new LocalServer({ dir: store.shotsDir() });
         await localServer.listen();
@@ -1374,8 +1414,9 @@ if (cliIdx !== -1 || testIdx !== -1) {
       applyLogin(s);
 
       if (firstRun) {
-        // Тихое приложение в трее никто не находит: один раз показываем
-        // настройки и плашку с главным хоткеем, дальше — тишина как задумано.
+        // Nobody finds a quiet app in the tray: we show the settings and the
+        // plate with the main hotkey once, and after that — silence as
+        // intended.
         showToast(t('toast.firstRun', { hotkey: prettyHotkey(s.hotkey) }));
         openSettings();
       }

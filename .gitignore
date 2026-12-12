@@ -1,37 +1,39 @@
-# Зависимости
+# Dependencies
 node_modules/
 
-# Сборка: AppImage, .deb, .exe, .dmg и распакованные каталоги весят
-# сотни мегабайт и не должны попадать в git. В GitHub Actions они
-# собираются нативно на раннере каждой ОС.
+# The build: AppImage, .deb, .exe, .dmg and the unpacked directories weigh
+# hundreds of megabytes and must not get into git. In GitHub Actions they
+# are built natively on the runner of each OS.
 dist/
 
-# Собранный интерфейс окон (renderer/ -> src/renderer/). Исходники лежат в
-# renderer/, собирается всё через npm run build:renderer.
+# The built interface of the windows (renderer/ -> src/renderer/). The
+# sources lie in renderer/, everything is built through
+# npm run build:renderer.
 src/renderer/
 
-# Логи и временное
+# Logs and temporary files
 *.log
 npm-debug.log*
 .npm/
 
-# Кэш генератора иконок
+# The cache of the icon generator
 scripts/__pycache__/
 
-# Конфиг сервера с ключом отправки. Лежит в /srv/puuush-server/config.json
-# с правами 600 и в репозиторий не должен. На случай копии конфига в
-# корне — эти файлы игнорируются.
+# The config of the server with the write key. It lies in
+# /srv/puuush-server/config.json with the rights 600 and must not get into
+# the repository. In case the config is copied into the root — these files
+# are ignored.
 config.json
 *.local.json
 .env
 .env.*
 
-# Системный мусор
+# System rubbish
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Редакторы
+# Editors
 .idea/
 .vscode/
 *.swp

@@ -1,15 +1,16 @@
 'use strict';
 /**
- * Заглушка моста для скриншотов.
+ * A stub of the bridge for the screenshots.
  *
- * Настоящий preload отдаёт живые данные из главного процесса. Здесь нужен
- * ровно тот же контракт, но с управляемым содержимым: скриншот обязан
- * показывать конкретное состояние — свой сервер настроен, файл настроек
- * побит, — и не зависеть от того, что лежит в каталоге пользователя.
+ * The real preload gives live data from the main process. Here exactly the
+ * same contract is needed, but with controlled contents: a screenshot must
+ * show a specific state — your own server is configured, the settings file
+ * is broken, — and must not depend on what lies in the directory of the
+ * user.
  *
- * Данные приходят по IPC, а не аргументом командной строки: preload в
- * окне запускается в песочнице, где доступны только electron и несколько
- * модулей Node, и никакого node:fs.
+ * The data comes over IPC, and not as a command line argument: a preload in a
+ * window runs in the sandbox, where only electron and a few Node modules are
+ * available, and no node:fs.
  */
 const { contextBridge, ipcRenderer } = require('electron');
 

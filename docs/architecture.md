@@ -24,25 +24,33 @@ repository.
 | `src/capture.js` | The screen capture and the crop. It knows about display scaling and nothing else. |
 | `src/recorder.js` | The recording session: streams, area bounds, WebM/GIF file on the disk, pause and stop. |
 | `src/recording-chrome.js` | The red frame and the timer/pause/stop panel around the recording. |
+| `src/editor.js` | The screenshot editor window: the marks, the crop, and the action it returns. |
 | `src/local-server.js` | The local share: the file is already on the disk, and this serves it while the app is open. |
 | `src/upload.js` | The upload targets, the fallback order and the file name rules. It knows nothing about Electron. |
+| `src/s3.js` | The S3/MinIO target. The request is signed with SigV4 on this machine. |
 | `src/store.js` | The settings file, the history and what happens when the settings cannot be read. |
 | `src/i18n.js` | The language of the main process: it reads the dictionaries and hands out the words. |
 | `src/locales/` | The words of the interface, one file per language, for the main process and the windows alike. |
+| `src/window-chrome.js` | The built pages, the window background and the themed titlebar overlay, shared by the settings, the gallery and the editor. |
+| `src/gallery-ipc.js`, `src/hosts-ipc.js`, `src/settings-ipc.js` | The IPC handlers of the gallery, of the host list and of the settings. |
 | `renderer/overlay/` | The sources of the region picker window: the frame, the size label and the selection. |
 | `renderer/recorder/` | The recording page: streams, canvas, MediaRecorder and the GIF encoder. |
 | `renderer/settings/` | The sources of the settings window and its behaviour. |
-| `renderer/shared/` | What both windows share: the theme, the font and the page. |
+| `renderer/gallery/` | The sources of the file gallery: the grid, the filters, the preview. |
+| `renderer/editor/` | The sources of the screenshot editor: the tools, the marks and the crop. |
+| `renderer/shared/` | What the windows share: the theme, the font, the words and the page. |
 | `src/preload-overlay.js` | The preload of the region picker. |
 | `src/preload-recorder.js` | The preload of the recording page. |
 | `src/preload-chrome.js` | The preload of the recording frame and panel. |
+| `src/preload-editor.js` | The preload of the editor window. |
 | `src/preload.js` | The preload of the settings window. |
 | `server/index.js` | The upload receiver. `node:http` and nothing else. |
 | `server/config.example.json` | The server configuration, with the values filled in. |
 | `server/puuush-server.service` | The systemd unit the server runs under. |
-| `test/puuush.test.js`, `test/regressions.test.js` | The tests that do not need a window. |
+| `test/puuush.test.js`, `test/regressions.test.js`, `test/editor.test.js` | The tests that do not need a window. |
 | `test/electron/` | The checks that need a real Electron window. |
 | `assets/` | The icons and the tray images. |
+| `site/` | The published site. Plain HTML and CSS, served by GitHub Pages as it is. |
 | `src/renderer/` | The built windows. Not in git: `npm run build:renderer` builds them from `renderer/`. |
 
 ## The data flow
@@ -58,10 +66,11 @@ itself is not in the picture the user picks a region from. The frame is cut
 out of the original capture and not out of the picture on screen, so a
 Retina display keeps its full resolution in the uploaded file.
 
-The upload tries the configured server first. When there is none, or when
-the server refuses the file, it falls back to catbox, then pomf2, then
-uguu, in that order. Every candidate is tried with the same file, and the
-first one that answers with a link that really resolves wins.
+The upload tries the configured server first, then the configured S3/MinIO
+bucket, and falls back to the cloud hosts: x0.at, uguu, pomf2, catbox, then
+litterbox, in the order the speed test measured on this machine. Every
+candidate is tried with the same file, and the first one that answers with a
+link that really resolves wins.
 
 The link is then put in the clipboard, and the clipboard is read back to
 confirm that it took. On X11 without a clipboard manager `writeText`
@@ -155,20 +164,21 @@ the window they are picking in.
 is a hole punched around the selection. The selected area stays clear, with
 no fog over it and no second layer to repaint while the frame is dragged.
 
-### The settings window draws its own titlebar
+### The settings window keeps the native frame with a themed overlay
 
-The settings BrowserWindow is created with `frame: false`. The page draws the
-brand, the window name and three controls in `renderer/settings/lib/TitleBar.svelte`;
-`.titlebar` is a `-webkit-app-region: drag` surface, and
-`.titlebar-controls` switches back to `no-drag` so the buttons keep their
-clicks. Double clicking empty titlebar space toggles maximize.
+The settings BrowserWindow is created with the native frame: `frame` is not
+touched, so the system draws the caption buttons and the app icon. What the
+app adds is `titleBarOverlay`, and the colour of that strip is set to the
+ground of the theme in `src/window-chrome.js`, because the native caption
+colour is the system accent and reads as a foreign light band over the dark
+theme. A fixed `.window-drag` strip at the top moves the window.
 
 The controls do not assume that `settingsWin` is the caller. Each IPC handler
 takes the window from `BrowserWindow.fromWebContents(event.sender)` and acts
 on it: that is what makes the same channels work in the settings window and
 in a test window without a modal error. `thickFrame` keeps the edges
 resizable, and `setMenu(null)` keeps the native Electron menu from appearing
-under the custom bar.
+under the overlay.
 
 ### The upload order is the fallback order
 

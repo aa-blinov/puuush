@@ -1,40 +1,40 @@
 <script>
   /**
-   * Окно выбора области: показывает снимок экрана и даёт выделить
-   * прямоугольник.
+   * The region picker window: shows a screenshot and lets a rectangle be
+   * picked.
    */
   import Keys from '../shared/Keys.svelte';
   import { Notice } from '@monos/ui';
   import { setLang, t } from '../shared/i18n.js';
 
-  /** Снимок экрана и его размер в пикселях. */
+  /** The screenshot and its size in pixels. */
   let shotSrc = '';
   let W = 0;
   let H = 0;
   let ready = false;
-  /** Верх рабочей области: под строкой меню, а не у самого края экрана. */
+  /** The top of the work area: under the menu bar, not at the screen edge. */
   let workTop = 0;
-  /** Рамка сейчас двигается с клавиатуры, а не мышью. */
+  /** The frame is being moved by keyboard now, not by mouse. */
   let fromKeyboard = false;
-  /** Фокус только у окна под курсором: остальные экраны показывают ту же
-      картинку, но ключи в них не работают — пилюлю там не показываем. */
+  /** Only the window under the cursor has focus: the other screens show the
+      same picture, but the keys in them do not work — no pill there. */
   let focused = true;
 
-  /** Выделение: начало, конец и готовый прямоугольник. */
+  /** The selection: start, end and the finished rectangle. */
   let start = null;
   let end = null;
   let box = null;
 
-  /** Текст ошибки. Непустой — окно показывает его вместо выбора области. */
+  /** The error text. Non-empty — the window shows it instead of the picker. */
   let error = '';
 
-  // На сколько пикселей мышь должна сместиться, чтобы это считалось протяжкой,
-  // а не кликом.
+  // How many pixels the mouse has to travel for this to count as a drag
+  // rather than a click.
   const CLICK_SLOP = 4;
 
-  // Три параметра, а не два: clamp(значение, 0, W).
-  // С лишним 0 посередине любая координата схлопывалась в ноль и рамку
-  // нельзя было стянуть никуда.
+  // Three parameters, not two: clamp(value, 0, W).
+  // With a spare 0 in the middle any coordinate collapsed to zero and the
+  // frame could not be pulled anywhere.
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(v, hi));
   }
@@ -42,12 +42,13 @@
   $: veilVisible = ready && !box;
   $: sizeLabel = box ? computeSize(box, H, workTop) : null;
 
-  /** Подпись размера: над рамкой, под ней или внутри — как поместится. */
+  /** The size caption: above the frame, under it or inside it — as it fits. */
   function computeSize(rect, height, topEdge) {
     if (!(rect.width > 40 && rect.height > 20)) return null;
-    // Над рамкой подпись, если там есть место. У верхнего края рабочей области её
-    // ставим под нижний край рамки: пилюля подсказки перекрыла бы её. Если и снизу
-    // не влезает, держим внутри рамки у низа.
+    // The caption goes above the frame if there is room there. At the top
+    // edge of the work area it goes below the bottom edge of the frame: the
+    // hint pill would cover it. If it does not fit below either, it stays
+    // inside the frame at the bottom.
     let top = rect.y - 22;
     if (rect.y < topEdge + 26) top = rect.y + rect.height + 6;
     if (top + 20 > height) top = rect.y + rect.height - 26;
@@ -59,8 +60,9 @@
   }
 
   window.puuush.onFrame(({ dataUrl, width, height, lang: frameLang, workTop: topEdge, focused: isFocused }) => {
-    // Язык окна едет вместе со снимком: окно открывается на секунды, и
-    // отдельный запрос за языком успел бы прийти позже первого кадра.
+    // The window language rides along with the screenshot: the window is
+    // open for seconds, and a separate request for the language would
+    // arrive later than the first frame.
     if (frameLang) {
       setLang(frameLang);
       document.documentElement.lang = frameLang;
@@ -76,23 +78,24 @@
     ready = true;
   }
 
-  // Клик без перетаскивания = весь экран. Так удобнее, чем тянуть рамку во всю
-  // сторону, и работает на трекпадах без нажатия.
+  // A click without a drag = the whole screen. That is easier than dragging
+  // a frame across everything, and it works on trackpads without a press.
   function onMouseDown(event) {
     if (event.button !== 0) return;
     fromKeyboard = false;
-    // Без этого Chromium на Windows начинает нативное перетаскивание картинки:
-    // mousemove и mouseup перестают приходить, рамка не растёт, и работал
-    // только пробел, которому мышь не нужна.
+    // Without this Chromium on Windows starts the native drag of the image:
+    // mousemove and mouseup stop arriving, the frame does not grow, and
+    // only the space bar worked, which the mouse does not need.
     event.preventDefault();
     start = { x: clamp(event.clientX, 0, W), y: clamp(event.clientY, 0, H) };
     end = { ...start };
     box = { ...start, width: 0, height: 0 };
   }
 
-  // Рамка перерисовывается не чаще кадра: мышь шлёт события чаще, а тень в
-  // 9999 px поверх полноэкранной картинки на Windows стоит дорого, и очередь
-  // перерисовок давала отставание рамки от курсора.
+  // The frame is repainted no more than once per frame: the mouse sends
+  // events more often, and a shadow of 9999 px over a fullscreen picture on
+  // Windows is expensive, and the queue of repaints made the frame lag
+  // behind the cursor.
   let frame = 0;
   function onMouseMove(event) {
     if (!start) return;
@@ -114,13 +117,14 @@
 
   function onMouseUp() {
     if (!start) return;
-    // Клик отличается от протяжки по тому, насколько сместилась мышь, а не по
-    // размеру получившейся рамки. Раньше проверялось второе, и тонкое выделение
-    // вроде 2 на 500 пикселей считалось кликом: человек тянул полоску, чтобы
-    // выхватить кусок текста, а улетал весь экран вместе с соседними окнами.
+    // A click differs from a drag by how far the mouse moved, not by the
+    // size of the frame that came out. The second used to be checked, and a
+    // thin selection like 2 by 500 pixels counted as a click: the person
+    // was dragging a strip to catch a piece of text and the whole screen
+    // flew away with the neighbouring windows.
     const moved = Math.hypot(end.x - start.x, end.y - start.y) >= CLICK_SLOP;
-    // Последнее положение мыши должно попасть в рамку до отпускания: кадр мог
-    // ещё не отработать.
+    // The last position of the mouse has to land inside the frame before
+    // the release: the frame may not have run yet.
     if (moved) {
       box = {
         x: Math.min(start.x, end.x),
@@ -134,20 +138,21 @@
       confirm({ x: 0, y: 0, width: W, height: H });
       return;
     }
-    // Рамка выделена — снимок делается сразу.
+    // A picked frame — the screenshot is taken right away.
     //
-    // Прежде здесь ничего не происходило: после протяжки надо было ещё
-    // нажать Enter, и человек отпускал мышь и ждал второго нажатия. В
-    // интерфейсе это читалось как «выделение не сработало».
+    // Nothing used to happen here: after the drag one had to press Enter
+    // as well, and the person released the mouse and waited for a second
+    // press. In the interface that read as "the selection did not work".
     //
-    // Enter и пробел остаются: ими выбирают область с клавиатуры.
+    // Enter and the space bar stay: they pick a region from the keyboard.
     confirm(box);
   }
 
   /**
-   * Область с клавиатуры: стрелки двигают рамку, Shift+стрелки тянут правый
-   * нижний угол, Alt+стрелки — по одному пикселю. Без мыши это единственный
-   * путь к произвольной области: Enter и пробел без неё берут весь экран.
+   * A region from the keyboard: the arrows move the frame, Shift+arrows pull
+   * the bottom-right corner, Alt+arrows go one pixel at a time. Without a
+   * mouse this is the only way to an arbitrary region: Enter and the space
+   * bar without one take the whole screen.
    */
   function moveByKeyboard(event) {
     if (!box) {
@@ -188,10 +193,10 @@
       moveByKeyboard(event);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      // Рамку отправляем какой бы тонкой ни была: человек специально тянул,
-      // чтобы выхватить полоску в один или два пикселя. Раньше здесь стояла
-      // та же проверка размера, что и на mouseup, и Enter после тонкой
-      // протяжки отправлял весь экран вместе с соседними окнами.
+      // The frame goes out however thin it is: the person was deliberately
+      // dragging to catch a strip of one or two pixels. The same size check
+      // as on mouseup used to stand here, and Enter after a thin drag
+      // sent the whole screen away with the neighbouring windows.
       confirm(box && box.width && box.height ? box : { x: 0, y: 0, width: W, height: H });
     } else if (event.key === ' ' && !start) {
       event.preventDefault();
@@ -221,10 +226,10 @@
 {:else}
   {#if shotSrc}
     <!--
-      Снимок экрана — не элемент интерфейса, а подложка, по которой тянут
-      рамку. Мышь на нём работает как на холсте, а не как на кнопке, и
-      клавиатурой до него не добраться: выбор области делается клавишами
-      Enter и Esc.
+      The screenshot is not an interface element but a backdrop the frame is
+      dragged over. The mouse works on it as on a canvas, not as on a button,
+      and the keyboard cannot reach it: the region is picked with the Enter
+      and Esc keys.
     -->
     <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
     <img

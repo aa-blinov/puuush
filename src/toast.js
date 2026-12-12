@@ -1,13 +1,15 @@
 'use strict';
 /**
- * Всплывашка «лежит в буфере» в углу экрана.
+ * The "it is in the clipboard" popup in the corner of the screen.
  *
- * Системное уведомление для этого не годится: на Windows его глушит режим
- * «не беспокоить», на голом Linux его нет вовсе, а человеку нужно знать сразу,
- * что можно вставлять. Окно не берёт фокус и пропускает мышь: оно появляется
- * поверх чужой работы и не должно ей мешать. Это не главное окно приложения:
- * живёт пару секунд и исчезает само. Вариант с кнопками (спасение ссылки при
- * занятом буфере) висит до клика по кнопке, фокус по-прежнему не крадёт.
+ * A system notification is no good for this: on Windows the do-not-disturb
+ * mode silences it, on a bare Linux it is not there at all, and the person
+ * needs to know right away that they can paste. The window takes no focus
+ * and lets the mouse through: it appears over somebody else's work and must
+ * not get in its way. It is not the main window of the app: it lives a
+ * couple of seconds and disappears on its own. The variant with buttons (to
+ * rescue the link when the clipboard is busy) hangs until a button is
+ * clicked, and still does not steal the focus.
  */
 
 const path = require('node:path');
@@ -19,7 +21,7 @@ const MARGIN = 20;
 const SHOWN_MS = 2600;
 
 let current = null;
-/** Текст для кнопки спасения в интерактивной плашке; живёт только в main. */
+/** The text for the rescue button in the interactive toast; it lives only in main. */
 let pendingCopy = null;
 
 ipcMain.on('puuush:toast-copy', () => {
@@ -36,24 +38,25 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
- * Значения ролей грувбокс-темы кита (--ui-surface, --ui-line, --ui-ink,
- * --ui-ink-soft). Страница живёт в data: URL, и токены файлом к ней не
- * подключить, поэтому значения те же, но названные здесь; выбор набора —
- * по системной теме, как у остальных окон.
+ * The values of the roles of the gruvbox theme (--ui-surface, --ui-line,
+ * --ui-ink, --ui-ink-soft). The page lives in a data: URL, and the tokens
+ * cannot be attached to it from a file, so the values are the same but named
+ * here; the choice of the set follows the system theme, as in the other
+ * windows.
  */
 const PALETTE = {
   dark: { surface: '#3c3836', line: '#504945', ink: '#ebdbb2', soft: '#b1a491', warn: '#fe8019', err: '#fb4934', onBright: '#282828' },
   light: { surface: '#ebdbb2', line: '#d5c4a1', ink: '#3c3836', soft: '#6a5e55', warn: '#d65d0e', err: '#cc241d', onBright: '#fbf1c7' },
 };
 
-/** Значок плашки по тону: галочка успеха, «!» осторожности, «✕» ошибки. */
+/** The mark of the toast by tone: a checkmark of success, "!" of caution, "✕" of error. */
 const TONES = {
   success: { mark: '✓', bg: (c) => c.ink, fg: (c) => c.surface },
   warning: { mark: '!', bg: (c) => c.warn, fg: (c) => c.onBright },
   error: { mark: '✕', bg: (c) => c.err, fg: (c) => c.onBright },
 };
 
-/** Страница целиком в data: URL: сборка окон ради одной плашки не нужна. */
+/** The whole page in a data: URL: a build of the windows for one toast is not needed. */
 function page(title, detail, tone = 'success', actions = null) {
   const c = nativeTheme.shouldUseDarkColors ? PALETTE.dark : PALETTE.light;
   const badge = TONES[tone] || TONES.success;
@@ -78,9 +81,10 @@ background:${c.surface};color:${c.ink};display:flex;gap:12px;align-items:center;
 }
 
 /**
- * Показывает плашку и убирает её через пару секунд. Новая заменяет старую:
- * три снимка подряд не должны громоздить три окна. С actions плашка
- * интерактивная (кнопки) и с ms <= 0 висит до клика, а не по таймеру.
+ * Shows the toast and takes it away after a couple of seconds. A new one
+ * replaces the old: three shots in a row must not pile up three windows.
+ * With actions the toast is interactive (buttons) and with ms <= 0 it hangs
+ * until a click, not on a timer.
  */
 function showToast(title, detail = '', ms = SHOWN_MS, tone = 'success', actions = null) {
   if (current && !current.isDestroyed()) current.destroy();

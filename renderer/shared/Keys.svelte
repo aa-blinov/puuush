@@ -1,11 +1,11 @@
 <script>
   /**
-   * Текст с клавишами.
+   * Text with keys.
    *
-   * Подсказка окна выбора области перечисляет клавиши, и клавиши должны
-   * выглядеть клавишами: отдельной капсой, а не буквами в предложении. Поэтому
-   * предложение лежит в словаре целиком, а на местах {confirm}, {cancel} и
-   * {space} встаёт настоящая клавиша.
+   * The hint of the region picker lists keys, and keys have to look like
+   * keys: in a separate case, not as letters in a sentence. So the sentence
+   * lives in the dictionary whole, and a real key stands in at {confirm},
+   * {cancel} and {space}.
    */
   import { Kbd } from '@monos/ui';
 

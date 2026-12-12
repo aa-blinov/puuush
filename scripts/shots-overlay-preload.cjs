@@ -1,9 +1,10 @@
 'use strict';
 /**
- * Заглушка моста для окна выбора области.
+ * A stub of the bridge for the region picker window.
  *
- * Окно получает снимок экрана сразу и никуда его не отправляет: скриншот
- * нужен ради того, что видно, а не ради того, что выбрано.
+ * The window gets a screenshot of the screen right away and sends it
+ * nowhere: the screenshot is needed for what is visible, and not for what is
+ * selected.
  */
 const { contextBridge, ipcRenderer } = require('electron');
 

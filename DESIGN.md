@@ -313,5 +313,5 @@ same palette values, because neither window is a Svelte build.
 - **Don't** paint the functional colours for decoration. Green, red and
   olive mean a state.
 - **Don't** use a pure white or a pure black for the ground of a window.
-- **Don't** write a word of the interface outside the dictionary: строка,
-  написанная прямо в разметке, останется на своём языке навсегда.
+- **Don't** write a word of the interface outside the dictionary: a string
+  written straight into the markup stays in its own language forever.

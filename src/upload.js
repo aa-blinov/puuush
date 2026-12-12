@@ -1,14 +1,16 @@
 'use strict';
 /**
- * Загрузка файлов наружу по списку хостингов.
+ * Uploading files outward along a list of hosts.
  *
- * Порядок HOSTS важен: первым идёт хостинг с постоянным хранением, дальше
- * запасные. Каждый ответ проверяется настоящим запросом по ссылке — хостинг
- * может принять файл и отдать битую ссылку, и тогда молча уходим дальше.
+ * The order of HOSTS matters: the first one has permanent storage, the rest
+ * are fallbacks. Every answer is checked with a real request to the link — a
+ * host can accept the file and hand back a broken link, and then we move on
+ * silently.
  *
- * Логика перенесена из publish.py скилла media-publish, где эти хостеры были
- * проверены отправкой настоящего файла. Проверено: 0x0.st отключил загрузки
- * (лавина ботов), file.io отвечает редиректом вместо ссылки — их тут нет.
+ * The logic was ported from publish.py of the media-publish skill, where
+ * these hosts were checked by sending a real file. Checked: 0x0.st turned
+ * uploads off (a flood of bots), file.io answers with a redirect instead of a
+ * link — they are not here.
  */
 
 const https = require('node:https');
@@ -22,38 +24,41 @@ const { isIP } = require('node:net');
 const { t } = require('./i18n');
 const s3 = require('./s3');
 
-// Браузерный заголовок обязателен: без него catbox отвечает отказом на запрос,
-// который не похож на браузерный, и ссылка выглядит битой.
+// The browser header is required: without it catbox refuses the request,
+// which does not look like a browser one, and the link comes out broken.
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 
 /**
- * Облачные хостинги.
+ * The cloud hosts.
  *
- * Список собран по проверке настоящими загрузками, а не по описаниям:
- * - catbox принимает видео до 200 МБ и хранит постоянно;
- * - litterbox — его временная половина, до 1 ГБ, хранит 72 часа;
- * - x0.at принимает видео и отдаёт прямую ссылку с Range;
- * - uguu хранит несколько часов и отдаёт прямую ссылку;
- * - pomf2 оставлен запасным: он то работает, то нет, и это видно по
- *   проверке ссылки после загрузки.
+ * The list was put together by checking with real uploads, not from
+ * descriptions:
+ * - catbox takes video up to 200 MB and stores it permanently;
+ * - litterbox is its temporary half, up to 1 GB, keeps it for 72 hours;
+ * - x0.at takes video and gives a direct link with Range;
+ * - uguu keeps it for a few hours and gives a direct link;
+ * - pomf2 is left as a fallback: it works now and then, and the link check
+ *   after the upload shows which.
  *
- * У каждого хостинга свой потолок файла: у временных он обычно больше, чем
- * у постоянных. Файл больше потолка пропускается, а не отправляется вслепую.
+ * Every host has its own file ceiling: the temporary ones usually have a
+ * higher one than the permanent ones. A file over the ceiling is skipped,
+ * not sent blindly.
  *
- * Порядок здесь — порядок по умолчанию, а не догма. x0, uguu и pomf2 в
- * текущих проверках отвечают быстрее и надёжнее catbox/litterbox; из другого
- * региона порядок может быть иным, поэтому в настройках есть проверка
- * скорости: она меряет загрузку с этой машины и ставит быстрые хостинги вперёд.
+ * The order here is the default order, not a dogma. x0, uguu and pomf2 answer
+ * faster and more reliably than catbox/litterbox in the current checks; from
+ * another region the order may be different, so the settings have a speed
+ * check: it measures an upload from this machine and puts the fast hosts
+ * first.
  */
 const MB = 1024 * 1024;
 
 /**
- * Размер для человека.
+ * A size for a human.
  *
- * Раньше все размеры округлялись до мегабайт, и файл в 4096 байт
- * показывался как «0 МБ» — в сообщении об отказе это выглядело поломкой.
+ * Every size used to be rounded to megabytes, and a file of 4096 bytes was
+ * shown as "0 MB" — in a refusal message that looked like a breakdown.
  */
 function sizeText(bytes) {
   if (bytes < MB) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -107,10 +112,10 @@ const HOSTS = [
 ];
 
 /**
- * Хостинги в нужном порядке.
+ * The hosts in the needed order.
  *
- * `order` — имена, измеренные на этой машине. Незнакомые имена
- * игнорируются: список не должен ломаться от старой настройки.
+ * `order` holds names measured on this machine. Unknown names are ignored:
+ * the list must not break because of an old setting.
  */
 function orderedHosts(order) {
   if (!Array.isArray(order) || !order.length) return HOSTS.slice();
@@ -125,24 +130,25 @@ function orderedHosts(order) {
   return first;
 }
 
-// Потолок одного файла. Верхняя цифра взята из лимитов публичных хостингов:
-// файл больше отправлять всё равно некуда, а память под него тратится сразу.
+// The ceiling for one file. The upper number comes from the limits of the
+// public hosts: there is nowhere to send a bigger file anyway, and the memory
+// for it is spent right away.
 const MAX_UPLOAD = 64 * 1024 * 1024;
 
-// Потолок для записи экрана. Запись встречи на час весит сотни мегабайт, и
-// потолок публичных хостингов тут неприменим: своя машина примет столько,
-// сколько настроено на сервере. Файл всё равно уходит потоком, а не целиком
-// в память, поэтому большой потолок не стоит ничего.
+// The ceiling for a screen recording. An hour-long meeting recording weighs
+// hundreds of megabytes, and the public host ceilings do not apply here: our
+// own machine takes as much as the server is configured for. The file still
+// goes as a stream, not whole, so a high ceiling costs nothing.
 const MAX_VIDEO_UPLOAD = 4 * 1024 * 1024 * 1024;
-// Ответ на проверку ссылки читается только до этого объёма: нам нужно знать
-// «отдался ли файл», а не скачать его целиком.
+// The answer to a link check is read only up to this size: we need to know
+// "was the file served", not to download it whole.
 const MAX_REPLY = 2 * 1024 * 1024;
 
 /**
- * Собирает multipart тело целиком в памяти.
+ * Builds a multipart body whole in memory.
  *
- * Годится для скриншотов и всего мелкого: там память не стоит ни копейки,
- * а тело уходит одним куском.
+ * It fits screenshots and everything small: memory costs nothing there, and
+ * the body goes out in one piece.
  */
 function multipart(fields, fileField, filePath, filename) {
   const { head, tail, length, contentType } = multipartParts(fields, fileField, filePath, filename);
@@ -150,14 +156,16 @@ function multipart(fields, fileField, filePath, filename) {
 }
 
 /**
- * Собирает multipart тело по частям, файл не читая.
+ * Builds a multipart body in parts, without reading the file.
  *
- * Запись встречи весит сотни мегабайт, и чтение её целиком в память означало бы
- * две копии файла (тело плюс проверка ссылки) на машине, где памяти и так
- * мало. Здесь тело состоит из трёх кусков: голова, сам файл потоком и хвост.
+ * A meeting recording weighs hundreds of megabytes, and reading it whole into
+ * memory would mean two copies of the file (the body plus the link check) on
+ * a machine that has little memory to spare. Here the body is made of three
+ * pieces: the head, the file as a stream, and the tail.
  *
- * Длина известна заранее — размер файла на диске, — поэтому Content-Length
- * ставится сразу, и сервер начинает писать файл, не дожидаясь конца тела.
+ * The length is known in advance — the size of the file on disk — so
+ * Content-Length is set at once, and the server starts writing the file
+ * without waiting for the end of the body.
  */
 function multipartParts(fields, fileField, filePath, filename) {
   const boundary = '----puuush' + crypto.randomBytes(16).toString('hex');
@@ -182,17 +190,17 @@ function multipartParts(fields, fileField, filePath, filename) {
   };
 }
 
-/** HTTP(S) запрос с телом. Возвращает { status, headers, body }. Редиректы — вручную. */
+/** An HTTP(S) request with a body. Returns { status, headers, body }. Redirects are handled by hand. */
 function request(url, { method = 'GET', headers = {}, body = null, timeout = 60000, redirects = 3, maxBytes = MAX_REPLY, stopAfter = 0 } = {}) {
   if (module.exports.__request) return module.exports.__request(url, { method, headers, body, timeout });
   return realRequest(url, { method, headers, body, timeout, redirects, maxBytes, stopAfter });
 }
 
 /**
- * Читает тело ответа, уважая потолок и раннюю остановку.
+ * Reads the response body, respecting the ceiling and the early stop.
  *
- * Отдельно от запроса: и буферный, и потоковый запросы читают ответ одинаково,
- * а различаются только тем, как уходит тело запроса.
+ * Separate from the request: both the buffered and the streaming request read
+ * the answer the same way, and differ only in how the request body goes out.
  */
 function collectResponse(res, { maxBytes, stopAfter }) {
   return new Promise((resolve, reject) => {
@@ -207,21 +215,22 @@ function collectResponse(res, { maxBytes, stopAfter }) {
     const code = res.statusCode || 0;
 
     res.on('data', (c) => {
-      // Чанк может прийти целиком больше потолка: берём только нужную
-      // часть. Раньше не бралась ничего, и рабочая ссылка на большой файл
-      // объявлялась битой.
+      // A chunk may come whole above the ceiling: take only the part we
+      // need. Nothing used to be taken, and a working link to a big file was
+      // declared broken.
       const room = maxBytes - size;
       if (room > 0) {
         const part = c.length <= room ? c : c.subarray(0, room);
         out.push(part);
-        // Считаем байты, а не чанки: out.length это число кусков, и
-        // оба потолка ниже раньше сравнивались с ним.
+        // Count bytes, not chunks: out.length is the number of pieces, and
+        // both ceilings below were compared with it before.
         size += part.length;
       }
 
       if (stopAfter && size >= stopAfter) {
-        // Заголовки уже пришли, первых байт хватает. Досылать остальное
-        // незачем: сервер без Range льёт весь файл, а нужен только кусок.
+        // The headers have arrived, the first bytes are enough. Sending the
+        // rest is pointless: a server without Range pours out the whole
+        // file, and only a piece is needed.
         finish(resolve, {
           status: code, headers: res.headers, body: Buffer.concat(out),
         });
@@ -229,8 +238,8 @@ function collectResponse(res, { maxBytes, stopAfter }) {
         return;
       }
       if (size >= maxBytes) {
-        // Потолок достигнут и останавливать рано: продолжать качать
-        // незачем, соединение рвём.
+        // The ceiling is reached and stopping early is not enough: there is
+        // no reason to keep downloading, we drop the connection.
         finish(reject, Object.assign(new Error(t('upload.tooLarge')), { tooBig: true }));
         res.destroy();
       }
@@ -239,9 +248,10 @@ function collectResponse(res, { maxBytes, stopAfter }) {
       status: code, headers: res.headers, body: Buffer.concat(out),
     }));
     res.on('error', (e) => finish(reject, e));
-    // Сервер объявил Content-Length и оборвал соединение после заголовков.
-    // Без этого обработчика событие end не наступает и промис живёт вечно:
-    // загрузка застревает, а флаги busy и uploading не сбрасываются.
+    // The server announced Content-Length and dropped the connection after
+    // the headers. Without this handler the end event never comes and the
+    // promise lives forever: the upload hangs, and the busy and uploading
+    // flags never reset.
     res.on('aborted', () => finish(reject, new Error(t('upload.connDropped'))));
     res.on('close', () => {
       if (!done) finish(reject, new Error(t('upload.connClosed')));
@@ -250,10 +260,10 @@ function collectResponse(res, { maxBytes, stopAfter }) {
 }
 
 /**
- * Следующий адрес после редиректа, либо ошибка.
+ * The next address after a redirect, or an error.
  *
- * Запрос с ключом по редиректу не идёт никогда: иначе Bearer уедет на чужой
- * хост, который сам выбрал злоумышленник.
+ * A request with the key never follows a redirect: otherwise Bearer would
+ * travel to a foreign host chosen by an attacker.
  */
 function followRedirect(res, u, headers, left, send) {
   const code = res.statusCode || 0;
@@ -266,8 +276,9 @@ function followRedirect(res, u, headers, left, send) {
   try {
     next = new URL(res.headers.location, u).toString();
   } catch (e) {
-    // Раньше эта ошибка бросалась из обработчика ответа и уносила
-    // процесс. Редирект на file:///etc/passname ронял процесс целиком.
+    // This error used to be thrown from the response handler and took the
+    // process down with it. A redirect to file:///etc/passname killed the
+    // process outright.
     res.resume();
     throw new Error(t('upload.redirectUnreadable'));
   }
@@ -312,11 +323,12 @@ function realRequest(url, { method = 'GET', headers = {}, body = null, timeout =
           );
         }
       );
-      // setTimeout ограничивает простой между пакетами, а не всю операцию:
-      // сервер, шлющий данные без пауз, держал бы нас вечно. Отдельный
-      // предельный таймер ограничивает длительность целиком.
-      // Предел растёт с телом: файл в 60 МБ на медленном канале льётся дольше
-      // минуты, и общий предел в 60 с рвал его на каждом хостинге подряд.
+      // setTimeout limits the idle time between packets, not the whole
+      // operation: a server pouring data without pauses would hold us
+      // forever. A separate deadline limits the total duration.
+      // The limit grows with the body: a 60 MB file on a slow link takes
+      // more than a minute, and a flat 60 s limit broke it on every host in
+      // a row.
       const limit = Math.min(timeout + Math.ceil((body ? body.length : 0) / 204800) * 1000, 600000);
       const deadline = setTimeout(
         () => req.destroy(new Error(t('upload.timeout'))),
@@ -333,30 +345,32 @@ function realRequest(url, { method = 'GET', headers = {}, body = null, timeout =
 }
 
 /**
- * Порог, выше которого файл уходит потоком, а не целиком в память.
+ * The threshold above which a file goes as a stream, not whole in memory.
  *
- * Скриншот в памяти стоит копейки, а запись встречи весит сотни мегабайт:
- * читать её целиком значит держать в RAM ещё одну копию (тело плюс проверка
- * ссылки). Выше порога тело уходит потоком, и в памяти лежит только кусок.
+ * A screenshot in memory costs nothing, and a meeting recording weighs
+ * hundreds of megabytes: reading it whole means keeping another copy in RAM
+ * (the body plus the link check). Above the threshold the body goes as a
+ * stream, and only a piece is in memory.
  */
 const STREAM_THRESHOLD = 8 * 1024 * 1024;
 
 /**
- * Предел времени для потока считается по размеру: запись встречи на гигабайт
- * по домашнему каналу льётся дольше десяти минут, и общий десятиминутный
- * предел рвал бы её на середине. Расчёт — примерно 1,5 секунды на мегабайт,
- * но не меньше десяти минут и не больше двух часов.
+ * The time limit for a stream is computed from the size: a gigabyte meeting
+ * recording over a home link takes more than ten minutes, and a flat
+ * ten-minute limit would break it in the middle. The calculation is roughly
+ * 1.5 seconds per megabyte, but not less than ten minutes and not more than
+ * two hours.
  */
 function streamTimeoutFor(size) {
   return Math.min(2 * 60 * 60 * 1000, Math.max(10 * 60 * 1000, Math.ceil(size / MB) * 1500));
 }
 
 /**
- * Запрос с телом, уходящим потоком с диска.
+ * A request whose body streams off the disk.
  *
- * Тело multipart состоит из трёх частей: голова, файл и хвост. Длина известна
- * заранее, поэтому Content-Length ставится сразу и сервер начинает писать файл,
- * не дожидаясь конца.
+ * The multipart body is made of three parts: head, file and tail. The length
+ * is known in advance, so Content-Length is set at once and the server starts
+ * writing the file without waiting for the end.
  */
 function requestStream(url, { method = 'POST', headers = {}, filePath, head = null, tail = null, length = null, timeout = 600000, redirects = 0, maxBytes = MAX_REPLY } = {}) {
   if (module.exports.__requestStream) {
@@ -380,9 +394,10 @@ function realRequestStream(url, { method = 'POST', headers = {}, filePath, head 
         { method, headers: { 'User-Agent': UA, ...headers } },
         (res) => {
           const code = res.statusCode || 0;
-          // Поток с диска уже ушёл, и повторить его на другой адрес нельзя:
-          // часть файла прочитана. Редирект здесь — честная ошибка, а не
-          // повод отправить файл дважды.
+          // The stream from disk has already gone out, and it cannot be
+          // repeated to another address: part of the file is read. A
+          // redirect here is an honest error, not a reason to send the file
+          // twice.
           if (code >= 300 && code < 400) {
             res.resume();
             return reject(new Error(t('upload.redirectStream')));
@@ -401,7 +416,7 @@ function realRequestStream(url, { method = 'POST', headers = {}, filePath, head 
       req.setTimeout(timeout, () => req.destroy(new Error(t('upload.timeout'))));
       req.on('error', reject);
       if (head && head.length) req.write(head);
-      // Файл льётся кусками: в памяти одновременно лежит только один кусок.
+      // The file is poured in chunks: only one piece is in memory at a time.
       const rs = fs.createReadStream(filePath);
       rs.on('error', (e) => req.destroy(e));
       rs.pipe(req, { end: false });
@@ -415,11 +430,11 @@ function realRequestStream(url, { method = 'POST', headers = {}, filePath, head 
 }
 
 /**
- * Потолок файла по его расширению.
+ * The file ceiling by its extension.
  *
- * Видео — это запись встречи, и она весит сотни мегабайт. Всё остальное —
- * снимки и обычные файлы, и для них потолок публичных хостингов остаётся в
- * силе.
+ * Video is a meeting recording, and it weighs hundreds of megabytes.
+ * Everything else is screenshots and ordinary files, and for those the
+ * ceiling of the public hosts still holds.
  */
 function limitForFile(filePath) {
   if (/\.(webm|mp4|mkv|mov|m4v|avi)$/i.test(filePath)) return MAX_VIDEO_UPLOAD;
@@ -427,8 +442,8 @@ function limitForFile(filePath) {
 }
 
 /**
- * Отправляет файл на сервер: тело multipart собирается в памяти или уходит
- * потоком, в зависимости от размера файла.
+ * Sends a file to the server: the multipart body is built in memory or goes
+ * as a stream, depending on the size of the file.
  */
 function postFile(url, { headers = {}, fields = {}, fileField = 'file', filePath, filename, timeout = 600000 }) {
   const size = fs.statSync(filePath).size;
@@ -453,7 +468,7 @@ function postFile(url, { headers = {}, fields = {}, fileField = 'file', filePath
   });
 }
 
-/** Достаёт значение из JSON по пути вида "files.0.url". */
+/** Pulls a value out of JSON by a path like "files.0.url". */
 function pick(obj, pathStr) {
   let cur = obj;
   for (const key of pathStr.split('.')) {
@@ -464,25 +479,26 @@ function pick(obj, pathStr) {
 }
 
 /**
- * Настоящий loopback.
+ * A real loopback.
  *
- * Прежняя проверка брала текст хоста, и через неё проходил домен вроде
- * 127.attacker.example: ключ уходил по http чужому серверу целиком.
- * Смотрим на тип адреса, а не на начало строки.
+ * The old check took the text of the host, and a domain like
+ * 127.attacker.example passed it: the key went to a foreign server over http
+ * whole. We look at the type of the address, not at the start of the string.
  */
 function isLoopback(hostname) {
   const h = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
-  if (h === 'localhost') return true; // точное имя, не my.localhost
+  if (h === 'localhost') return true; // the exact name, not my.localhost
   if (isIP(h) === 4) return h.split('.')[0] === '127';
   if (isIP(h) === 6) return h === '::1' || h === '::ffff:127.0.0.1';
   return false;
 }
 
 /**
- * Проверяет адрес и ключ до сетевого вызова.
- * Возвращает строку с причиной или пустую строку, если всё в порядке.
- * Используется и загрузкой, и кнопкой «Проверить сервер» в окне настроек:
- * расхождение правил означало бы зелёную галочку там, где загрузка упадёт.
+ * Checks the address and the key before the network call.
+ * Returns a string with the reason, or an empty string if everything is
+ * fine. Used both by the upload and by the "Check server" button in the
+ * settings window: a difference in the rules would mean a green checkmark
+ * where the upload falls over.
  */
 function validateOwn({ base_url: base, write_key: key } = {}) {
   if (!base || !key) return t('own.notFilled');
@@ -493,14 +509,15 @@ function validateOwn({ base_url: base, write_key: key } = {}) {
     return t('own.unreadable');
   }
   if (!/^https?:$/i.test(parsed.protocol)) return t('own.notHttp');
-  // По http ключ летел бы открытым текстом. Локальный адрес — исключение,
-  // там TLS всё равно некуда вешать. Проверяем настоящий loopback, а не
-  // начало строки: через «127.» проходил домен 127.attacker.example.
+  // Over http the key would fly in plain text. A local address is the
+  // exception, there is nowhere to hang TLS anyway. We check a real
+  // loopback, not the start of the string: the domain 127.attacker.example
+  // passed through "127.".
   if (!/^https:$/i.test(parsed.protocol) && !isLoopback(parsed.hostname)) {
     return t('own.needHttps');
   }
-  // Node бросает сырое «Invalid character in header content», если в
-  // заголовок попал хоть один символ вне ASCII. Проверяем заранее.
+  // Node throws a raw "Invalid character in header content" if a single
+  // character outside ASCII got into a header. We check in advance.
   if (/[^\x21-\x7e]/.test(key)) {
     return t('own.keyNotAscii');
   }
@@ -508,10 +525,11 @@ function validateOwn({ base_url: base, write_key: key } = {}) {
 }
 
 /**
- * Ошибка своего сервера.
+ * An error of our own server.
  *
- * Помечена, чтобы главный процесс узнал о сбое по факту, а не по совпадению
- * в тексте: текст переводится, и совпадение перестало бы работать.
+ * Marked, so that the main process learns about the failure by the fact
+ * itself, not by a match in the text: the text is translated, and the match
+ * would stop working.
  */
 function ownError(message) {
   const err = new Error(message);
@@ -520,8 +538,9 @@ function ownError(message) {
 }
 
 /**
- * Загрузка в свой сервер через API: файл идёт на /v1/uploads с ключом в
- * заголовке, так ключ не попадает ни в access-лог Caddy, ни в ссылку.
+ * An upload to our own server through the API: the file goes to /v1/uploads
+ * with the key in the header, so the key ends up neither in the access log of
+ * Caddy nor in the link.
  */
 async function uploadOwn(host, filePath, onStep = () => {}) {
   const { base_url: base, write_key: key } = host;
@@ -543,13 +562,13 @@ async function uploadOwn(host, filePath, onStep = () => {}) {
   });
 
   if (res.status !== 200 && res.status !== 201) {
-    // Сервер отвечает JSON: достаём его error, иначе в уведомление уедет
-    // обрывок HTML и никакого смысла.
+    // The server answers with JSON: take its error, otherwise a piece of
+    // HTML would go into the notification and make no sense.
     let detail = res.body.toString('utf8').slice(0, 120);
     try {
       const parsed = JSON.parse(res.body.toString('utf8'));
       if (parsed && parsed.error) detail = parsed.error;
-    } catch (e) { /* не JSON — покажем как есть */ }
+    } catch (e) { /* not JSON — show it as is */ }
     if (res.status === 401) throw ownError(t('upload.ownRejectedKey'));
     throw ownError(t('upload.ownHttp', { status: res.status, detail }));
   }
@@ -558,29 +577,31 @@ async function uploadOwn(host, filePath, onStep = () => {}) {
   try {
     meta = JSON.parse(res.body.toString('utf8'));
   } catch (e) {
-    // Заглушка прокси с HTML и кодом 200: сырое «Unexpected token '<'» не
-    // помечено ownError и не объяснило бы человеку, что произошло.
+    // A proxy stub with HTML and a 200 code: a raw "Unexpected token '<'"
+    // is not marked as an ownError and would not explain to the person what
+    // happened.
     throw ownError(t('upload.ownNoUrl'));
   }
   if (!meta || typeof meta.url !== 'string') throw ownError(t('upload.ownNoUrl'));
 
   onStep(t('upload.ownChecking'));
-  // Свой сервер отдаёт файл по прямой ссылке: сравнивать первые байты с
-  // нашими бессмысленно, там нужен только размер.
+  // Our own server gives the file by a direct link: comparing the first
+  // bytes with ours is pointless, only the size matters there.
   if (!(await verify(meta.url, fs.statSync(filePath).size, filePath, { own: true }))) {
     throw ownError(t('upload.ownNoFile'));
   }
-  // Срок хранения приходит с сервера: ссылка своего сервера не вечна.
+  // The lifetime comes from the server: the link of our own server is not
+  // eternal.
   return { url: meta.url, host: 'own', temp: false, expiresAt: meta.expires_at || null };
 }
 
 /**
- * Приватный ли адрес: loopback или домашняя сеть.
+ * Is the address private: a loopback or a home network.
  *
- * Секрет S3 не уезжает по проводу: подпись считается на этой машине, и в
- * заголовке уезжает только она. Но пойманный по открытому http запрос можно
- * переиграть, поэтому публичный адрес без TLS — ошибка, а MinIO в домашней
- * сети без TLS — обычная жизнь.
+ * The S3 secret does not go over the wire: the signature is computed on this
+ * machine, and only it travels in the header. But a request caught over
+ * plain http can be replayed, so a public address without TLS is an error,
+ * while MinIO on a home network without TLS is ordinary life.
  */
 function isPrivateHost(hostname) {
   if (isLoopback(hostname)) return true;
@@ -592,18 +613,18 @@ function isPrivateHost(hostname) {
   }
   if (v4 === 6) {
     const low = h.toLowerCase();
-    // fc/fd — уникальные локальные адреса, fe80 — link-local.
+    // fc/fd — unique local addresses, fe80 — link-local.
     return low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80');
   }
   return false;
 }
 
 /**
- * Проверяет адрес и ключи S3 до сетевого вызова.
+ * Checks the address and the S3 keys before the network call.
  *
- * Одна и та же функция работает и в загрузке, и в проверке из окна
- * настроек: расхождение правил означало бы зелёную галочку там, где
- * загрузка упадёт.
+ * The same function works in the upload and in the check from the settings
+ * window: a difference in the rules would mean a green checkmark where the
+ * upload falls over.
  */
 function validateS3({
   endpoint,
@@ -621,12 +642,14 @@ function validateS3({
     return t('s3.unreadable');
   }
   if (!/^https?:$/i.test(parsed.protocol)) return t('s3.notHttp');
-  // Ключи не летят по проводу, но открытый адрес позволяет переиграть
-  // перехваченный запрос: TLS обязателен везде, кроме домашних сетей.
+  // The keys do not go over the wire, but an open address lets an
+  // intercepted request be replayed: TLS is required everywhere except on
+  // home networks.
   if (!/^https:$/i.test(parsed.protocol) && !isPrivateHost(parsed.hostname)) {
     return t('s3.needHttps');
   }
-  // Имя бакета — часть адреса: слэш или пробел ломали бы URL целиком.
+  // The bucket name is part of the address: a slash or a space would break
+  // the URL as a whole.
   if (/\//.test(bucket) || /\s/.test(bucket)) return t('s3.badBucket');
   if (/[^\x21-\x7e]/.test(accessKey) || /[^\x21-\x7e]/.test(secretKey)) {
     return t('s3.keyNotAscii');
@@ -643,10 +666,11 @@ function validateS3({
 }
 
 /**
- * Ошибка S3.
+ * An S3 error.
  *
- * Помечена, как ошибка своего сервера: главный процесс различает сбой
- * приватной цели и сбой публичного хостинга по факту, а не по тексту.
+ * Marked, like an error of our own server: the main process tells a failure
+ * of a private target from a failure of a public host by the fact itself,
+ * not by the text.
  */
 function s3Error(message) {
   const err = new Error(message);
@@ -654,7 +678,7 @@ function s3Error(message) {
   return err;
 }
 
-/** Причина из XML ошибки S3: код и сообщение читаемее обрывка разметки. */
+/** The reason from an S3 error XML: the code and the message read better than a piece of markup. */
 function s3ErrorDetail(res) {
   const text = res.body.toString('utf8').slice(0, 200);
   const code = /<Code>([^<]+)<\/Code>/.exec(text);
@@ -665,31 +689,32 @@ function s3ErrorDetail(res) {
   return text;
 }
 
-/** Заполнены ли ключевые поля S3: без них цель не кандидат ни в каком режиме. */
+/** Are the key S3 fields filled: without them the target is no candidate in any mode. */
 function s3Configured(cfg) {
   return !!(cfg && cfg.endpoint && cfg.bucket && cfg.access_key && cfg.secret_key);
 }
 
 /**
- * Загрузка в S3/MinIO: PUT объекта с подписью SigV4.
+ * An upload to S3/MinIO: a PUT of the object with a SigV4 signature.
  *
- * Ссылка строится из публичного адреса бакета, а не из адреса API: перед
- * бакетом обычно стоит Caddy или CDN, и картинка открывается прямо в
- * браузере, потому что Content-Type ставится по расширению. Бакет обязан
- * отдавать файлы анонимно: приватный бакет примет загрузку и не откроет
- * ссылку, и это будет видно по проверке ссылки ниже.
+ * The link is built from the public address of the bucket, not from the API
+ * address: a Caddy or a CDN usually stands in front of the bucket, and the
+ * picture opens right in the browser, because the Content-Type is set from
+ * the extension. The bucket must give the files away anonymously: a private
+ * bucket will take the upload and will not open the link, and that shows in
+ * the link check below.
  */
 async function uploadS3(cfg, filePath, onStep = () => {}) {
   const why = validateS3(cfg);
   if (why) throw s3Error(t('upload.s3Invalid', { detail: why }));
   const region = cfg.region || 'us-east-1';
   const endpoint = String(cfg.endpoint).replace(/\/+$/, '');
-  // Ключ объекта: датированная папка и случайный хвост поверх безопасного
-  // имени — два снимка с одинаковым именем не перезаписывают друг друга.
+  // The object key: a dated folder and a random tail over a safe name — two
+  // shots with the same name do not overwrite each other.
   const key = s3.objectKey(safeName(path.basename(filePath)));
   const url = `${endpoint}/${cfg.bucket}/${key}`;
-  // Публичный адрес по умолчанию — сам endpoint с бакетом: локальный MinIO
-  // раздаёт файлы с того же адреса, куда их кладёт.
+  // The default public address is the endpoint with the bucket: a local
+  // MinIO serves the files from the same address it puts them on.
   const base = cfg.public_base || `${endpoint}/${cfg.bucket}`;
   const link = s3.publicUrl(base, key);
   const type = s3.contentTypeFor(filePath);
@@ -712,8 +737,8 @@ async function uploadS3(cfg, filePath, onStep = () => {}) {
     const body = fs.readFileSync(filePath);
     res = await request(url, {
       method: 'PUT',
-      // Тело лежит в памяти целиком, и его хеш считается прямо: подпись
-      // закрывает и содержимое тоже.
+      // The body lies in memory whole, and its hash is computed right
+      // there: the signature covers the content too.
       headers: {
         ...sign(crypto.createHash('sha256').update(body).digest('hex')),
         'Content-Length': body.length,
@@ -722,9 +747,9 @@ async function uploadS3(cfg, filePath, onStep = () => {}) {
       timeout: 600000,
     });
   } else {
-    // Хеш тела, которое не читается целиком, посчитать нельзя: S3 разрешает
-    // подписать запрос как UNSIGNED-PAYLOAD, и большой файл уходит потоком
-    // с диска, как и на свой сервер.
+    // The hash of a body that is not read whole cannot be computed: S3
+    // allows signing the request as UNSIGNED-PAYLOAD, and a big file goes
+    // as a stream off the disk, as it does to our own server.
     res = await requestStream(url, {
       method: 'PUT',
       headers: { ...sign('UNSIGNED-PAYLOAD'), 'Content-Length': size },
@@ -737,15 +762,15 @@ async function uploadS3(cfg, filePath, onStep = () => {}) {
   }
 
   onStep(t('upload.s3Checking'));
-  // Бакет публичен или нет — узнаёт только эта проверка: загрузка в
-  // приватный бакет проходит, а ссылка из него не открывается.
+  // Whether the bucket is public is known only to this check: an upload to
+  // a private bucket goes through, and the link from it does not open.
   if (!(await verify(link, size, filePath))) {
     throw s3Error(t('upload.s3NoFile'));
   }
   return { url: link, host: 's3', temp: false, expiresAt: null };
 }
 
-/** Загрузка на один хостинг. */
+/** An upload to one host. */
 async function uploadTo(host, filePath) {
   const res = await postFile(host.url, {
     fields: host.fields,
@@ -762,7 +787,7 @@ async function uploadTo(host, filePath) {
     try {
       url = pick(JSON.parse(text), host.json);
     } catch (e) {
-      url = null; // не JSON: ниже уйдёт в обычную ошибку «нет ссылки»
+      url = null; // not JSON: below it goes into the usual "no link" error
     }
   }
   if (typeof url !== 'string' || !/^https?:\/\//.test(url)) {
@@ -772,28 +797,27 @@ async function uploadTo(host, filePath) {
 }
 
 /**
- * Проверяет, что ссылка правда отдаёт наш файл.
+ * Checks that the link really gives our file.
  *
- * Сверяются первые PROBE байт, а не размер. Размер сверять нельзя: чтобы его
- * узнать, файл надо скачать целиком, а ссылка может вести на сотни мегабайт.
- * Запрашивается только начало через Range, поэтому проверка стоит копейки и
- * работает для файла любого размера.
+ * The first PROBE bytes are compared, not the size. The size cannot be
+ * compared: to know it the file has to be downloaded whole, and the link may
+ * lead to hundreds of megabytes. Only the beginning is asked for through
+ * Range, so the check costs nothing and works for a file of any size.
  *
- * Раньше здесь стояло `res.body.length >= size / 2` при обрезанном до 2 МБ
- * ответе, и любой файл тяжелее примерно 4 МБ объявлялся битым. Полноэкранный
- * снимок на Retina столько весит легко, то есть полноэкранные скрины были
- * сломаны полностью.
+ * There used to be `res.body.length >= size / 2` here with the answer cut
+ * off at 2 MB, and any file heavier than about 4 MB was declared broken. A
+ * full-screen shot on a Retina display weighs that easily, so full-screen
+ * screenshots were broken completely.
  */
 const PROBE = 64;
 
 /**
- * Недавно отказавшие хостинги.
+ * Hosts that failed recently.
  *
- * Мёртвый или заблокированный в этом регионе хостинг отвечает отказом
- * медленно: litterbox на проверке думал больше двадцати секунд. Держать
- * его в цепочке на каждом снимке — значит каждый раз ждать эти секунды.
- * Пять минут хостинг пропускается, потом снова пробуется: блокировки и
- * сбои проходят.
+ * A dead or blocked host answers with a refusal slowly: litterbox once
+ * thought for more than twenty seconds during a check. Keeping it in the
+ * chain on every shot means waiting those seconds every time. A host is
+ * skipped for five minutes and then tried again: blocks and failures pass.
  */
 const hostFailures = new Map();
 const FAILURE_TTL = 5 * 60 * 1000;
@@ -801,21 +825,22 @@ const FAILURE_TTL = 5 * 60 * 1000;
 
 
 /**
- * Проверяет, что ссылка правда отдаёт наш файл.
+ * Checks that the link really gives our file.
  *
- * Сверяются первые PROBE байт, а не размер. Размер сверять нельзя: чтобы его
- * узнать, файл надо скачать целиком, а ссылка может вести на сотни мегабайт.
- * Запрашивается только начало через Range, поэтому проверка стоит копейки и
- * работает для файла любого размера.
+ * The first PROBE bytes are compared, not the size. The size cannot be
+ * compared: to know it the file has to be downloaded whole, and the link may
+ * lead to hundreds of megabytes. Only the beginning is asked for through
+ * Range, so the check costs nothing and works for a file of any size.
  *
- * Размер сверяется, когда сервер его объявил: 206 обязан нести
- * Content-Range, обычный ответ — Content-Length. Если размера не объявлено
- * вовсе (чанковый ответ), отказывать нельзя: ссылка может быть вполне
- * рабочей, и обрывка ради заголовка тут нечего.
+ * The size is compared when the server declared it: 206 must carry
+ * Content-Range, an ordinary answer carries Content-Length. If the size is
+ * not declared at all (a chunked answer), we must not refuse: the link may
+ * be perfectly working, and a header is not worth a broken link.
  *
- * Отдельный случай — свой сервер: он отдаёт файл по прямой ссылке, и
- * сравнивать первые байты бессмысленно, потому что это ровно те же байты,
- * что лежат на диске. Там достаточно, что сервер отдал файл нужного размера.
+ * A separate case is our own server: it gives the file by a direct link,
+ * and comparing the first bytes is pointless, because those are exactly the
+ * bytes that lie on the disk. There it is enough that the server gave a file
+ * of the right size.
  */
 async function verify(url, size, filePath, opts = {}) {
   const { own = false } = opts;
@@ -834,7 +859,8 @@ async function verify(url, size, filePath, opts = {}) {
   }
 
   if (!head) {
-    // Локальный файл не прочитался: подтверждать нечем, доверять нечему.
+    // The local file did not read: there is nothing to confirm and nothing
+    // to trust.
     return false;
   }
 
@@ -842,12 +868,13 @@ async function verify(url, size, filePath, opts = {}) {
     const res = await request(url, {
       headers: { Range: `bytes=0-${PROBE - 1}` },
       timeout: 30000,
-      // Сервер может проигнорировать Range и прислать файл целиком. Он нам не
-      // нужен: проверяем первые байты и размер из заголовков.
+      // The server may ignore Range and send the whole file. It is not what
+      // we need: we check the first bytes and the size from the headers.
       stopAfter: PROBE + 64,
       maxBytes: PROBE + 64,
     });
-    // 206 — сервер послушался Range, 200 — проигнорировал и отдал всё целиком.
+    // 206 — the server obeyed Range, 200 — it ignored it and gave everything
+    // whole.
     if (res.status !== 200 && res.status !== 206) return false;
     if (!res.body.length) return false;
 
@@ -856,15 +883,17 @@ async function verify(url, size, filePath, opts = {}) {
     const cl = Number(res.headers['content-length']);
     const declared = m ? Number(m[2]) : (Number.isFinite(cl) && cl > 0 ? cl : null);
 
-    // Свой сервер отдаёт файл целиком, и первые байты совпадут с нашими
-    // заведомо. Требуем только размер: он доказывает, что файл доехал весь.
+    // Our own server gives the file whole, and the first bytes will match
+    // ours for sure. We ask only for the size: it proves that the file
+    // arrived whole.
     if (own) return declared === null || declared === size;
 
     const got = res.body.slice(0, head.length);
     if (got.length !== head.length || !head.equals(got)) return false;
 
-    // Совпадения первых байт мало: сервер мог хранить только их, обрезав файл.
-    // Если сервер объявил полный размер, он обязан совпасть.
+    // Matching first bytes is not enough: the server may have kept only
+    // them, cutting the file. If the server declared the full size, it must
+    // match.
     if (declared !== null) return declared === size;
     return true;
   } catch (e) {
@@ -873,16 +902,18 @@ async function verify(url, size, filePath, opts = {}) {
 }
 
 /**
- * Имя файла для ссылки: латиница, цифры, точка, дефис.
+ * The file name for the link: Latin letters, digits, a dot, a hyphen.
  *
- * Русские имена кодируются в процентах, и чаты или плееры такой URL обрезают.
- * Поэтому не ascii-символы убираем, а к укороченному названию добавляем хвост
- * хеша: два разных файла с одинаковым русским именем не сольются в один.
+ * Russian names are percent-encoded, and chats or players cut such a URL.
+ * So non-ascii characters are removed, and a hash tail is added to the
+ * shortened name: two different files with the same Russian name do not
+ * merge into one.
  *
- * Расширение при этом сохраняется: по ссылке с .webm браузер и плеер сразу
- * понимают, что это видео, и не тянут его как текст. Без расширения файл
- * отдавался бы под именем вроде «file», и человек получил бы неопознанный
- * кусок вместо записи встречи.
+ * The extension is kept along the way: from a link with .webm the browser and
+ * the player immediately understand that it is a video, and do not pull it as
+ * text. Without an extension the file would be given under a name like
+ * "file", and the person would get an unrecognized piece instead of the
+ * meeting recording.
  */
 function safeName(p) {
   const ext = path.extname(p);
@@ -898,22 +929,22 @@ function safeName(p) {
 }
 
 /**
- * Проверка скорости облачных хостингов с этой машины.
+ * The speed check of the cloud hosts from this machine.
  *
- * Задержка до одного и того же хостинга из разных стран разная, и знать её
- * заранее нельзя. Проверка загружает маленький файл в каждый хостинг и
- * возвращает время в миллисекундах: человек видит, что быстрее именно у
- * него, и выбирает сам. Список сортируется по времени, а порядок
- * сохраняется: в режиме «авто» быстрые хостинги пробуются первыми.
+ * The delay to the same host differs from country to country, and it cannot
+ * be known in advance. The check uploads a small file to every host and
+ * returns the time in milliseconds: the person sees that it is faster for
+ * them, and chooses. The list is sorted by time, and the order is saved: in
+ * the "auto" mode the fast hosts are tried first.
  *
- * Проверяется и свой сервер, и S3, если они настроены.
+ * Our own server and S3 are checked too, if they are configured.
  *
  * @returns {Promise<Array<{name:string, ms:number, ok:boolean, error?:string}>>}
  */
 async function speedTest({ own = null, s3 = null, order = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-speed-'));
-  // 48 КБ — достаточно, чтобы измерить рукопожатие и первую передачу, и
-  // мало, чтобы проверка не занимала полосу надолго.
+  // 48 KB is enough to measure the handshake and the first transfer, and
+  // little enough that the check does not hold the line for long.
   const file = path.join(dir, 'speed.png');
   fs.writeFileSync(file, crypto.randomBytes(48 * 1024));
   const results = [];
@@ -922,19 +953,20 @@ async function speedTest({ own = null, s3 = null, order = null } = {}) {
       const t0 = Date.now();
       try {
         const url = await uploadTo(host, file);
-        // Скорость без проверки ссылки вводила бы в заблуждение: хостинг
-        // может принять файл быстро и отдать битую ссылку. Тогда тест ставил
-        // его первым, а следующий настоящий снимок уходил в никуда.
+        // Speed without a link check would mislead: a host may take the
+        // file fast and give a broken link. Then the test put it first, and
+        // the next real shot went nowhere.
         if (!(await verify(url, fs.statSync(file).size, file))) {
           throw new Error(t('upload.hostNoLink', { host: host.name }));
         }
-        // Удачный замер снимает прежнюю пятиминутную блокировку: иначе
-        // хостинг, уже оживший после сбоя, продолжал бы пропускаться.
+        // A successful measurement lifts the old five-minute block: else
+        // a host that had already come back after a failure would keep
+        // being skipped.
         hostFailures.delete(host.name);
         results.push({ name: host.name, ms: Date.now() - t0, ok: true });
       } catch (e) {
-        // Неудача замера — такой же сигнал, как неудача настоящей загрузки:
-        // не гонять этот хостинг первым следующие пять минут.
+        // A failed measurement is the same signal as a failed real upload:
+        // do not put this host first for the next five minutes.
         hostFailures.set(host.name, Date.now());
         results.push({ name: host.name, ms: Date.now() - t0, ok: false, error: e.message });
       }
@@ -948,9 +980,9 @@ async function speedTest({ own = null, s3 = null, order = null } = {}) {
         results.push({ name: 'own', ms: Date.now() - t0, ok: false, error: e.message });
       }
     }
-    // S3 проверяется настоящей загрузкой и настоящей проверкой ссылки:
-    // «бакет принял файл» без «ссылка открывается анонимно» означало бы
-    // зелёную строку у приватного бакета, в который ссылка не ведёт.
+    // S3 is checked with a real upload and a real link check: "the bucket
+    // took the file" without "the link opens anonymously" would mean a green
+    // line for a private bucket that the link does not lead to.
     if (s3Configured(s3)) {
       const t0 = Date.now();
       try {
@@ -961,15 +993,15 @@ async function speedTest({ own = null, s3 = null, order = null } = {}) {
       }
     }
   } finally {
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* уберёт система */ }
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* the system will clean it */ }
   }
   return results;
 }
 
 /**
- * Кладёт файл наружу.
+ * Puts a file outward.
  *
- * @param {string} filePath путь к файлу
+ * @param {string} filePath path to the file
  * @param {object} opts
  * @param {string} [opts.host] 'auto' | 'catbox' | 'pomf2' | 'uguu' | 'own' | 's3'
  * @param {object} [opts.own] { base_url, write_key }
@@ -979,24 +1011,25 @@ async function speedTest({ own = null, s3 = null, order = null } = {}) {
  */
 async function publish(filePath, opts = {}) {
   const { host = 'auto', own = null, s3 = null, onStep = () => {}, maxBytes = 0, order = null } = opts;
-  // Причина сбоя приватных целей: по ней главный процесс предупреждает, что
-  // файл ушёл в публичный интернет.
+  // The reason a private target failed: the main process warns on it that
+  // the file went out into the public internet.
   let ownFailed = null;
   let s3Failed = null;
   if (!fs.existsSync(filePath)) throw new Error(t('upload.noFile', { path: filePath }));
   const st = fs.statSync(filePath);
-  // Папка проходит existsSync и падала бы сырым EISDIR на каждом хостинге.
+  // A folder passes existsSync and would fall over with a raw EISDIR on every
+  // host.
   if (!st.isFile()) throw new Error(t('upload.notFile', { path: filePath }));
   const size = st.size;
   if (!size) throw new Error(t('upload.emptyFile', { path: filePath }));
-  // Потолок по умолчанию зависит от того, что за файл. Запись встречи весит
-  // сотни мегабайт, и потолок публичных хостингов её не пускает: свой сервер
-  // примет столько, сколько настроен.
+  // The default ceiling depends on what the file is. A meeting recording
+  // weighs hundreds of megabytes, and the public host ceiling does not let
+  // it through: our own server takes as much as is configured.
   const limit = maxBytes || limitForFile(filePath);
-  // Файл читается в память целиком и склеивается из чанков, то есть
-  // занимает примерно удвоенный объём: 400 МБ файла съедали 880 МБ RAM.
-  // Проверка ссылки ниже тянет ещё и сам файл. Потолок отсекает видео,
-  // которые всё равно никто не отправит.
+  // The file is read into memory whole and glued from chunks, so it takes
+  // about twice the space: a 400 MB file ate 880 MB of RAM. The link check
+  // below pulls the file itself too. The ceiling cuts off videos that
+  // nobody would send anyway.
   if (size > limit) {
     throw new Error(
       t('upload.tooBig', {
@@ -1016,8 +1049,9 @@ async function publish(filePath, opts = {}) {
   }
 
   if (host === 's3') {
-    // Режим «только S3»: сбой бакета не должен тихо уводить файл в
-    // публичный интернет, как не уводит его и сбой своего сервера.
+    // The "S3 only" mode: a failure of the bucket must not quietly take the
+    // file into the public internet, just as a failure of our own server
+    // does not.
     if (!s3Configured(s3)) throw s3Error(t('upload.s3NeedsSetup'));
     const r = await uploadS3(s3, filePath, onStep);
     return { ...r, size };
@@ -1029,9 +1063,10 @@ async function publish(filePath, opts = {}) {
     chain = HOSTS.filter((h) => h.name === host);
     if (!chain.length) throw new Error(t('upload.unknownHost', { host }));
   } else {
-    // В авторежиме приватные цели не имеют права обрывать цепочку: любой их
-    // сбой — неверный ключ, битый сервер, опечатка в адресе — должен молча
-    // уводить на следующую цель, а не ронять всю загрузку.
+    // In the auto mode the private targets have no right to break the
+    // chain: any of their failures — a wrong key, a broken server, a typo
+    // in the address — must quietly move on to the next target instead of
+    // bringing the whole upload down.
     if (own && own.base_url && own.write_key) {
       onStep(t('upload.tryingOwn'));
       try {
@@ -1059,13 +1094,14 @@ async function publish(filePath, opts = {}) {
   for (const h of chain) {
     const failedAt = hostFailures.get(h.name);
     if (!single && failedAt && Date.now() - failedAt < FAILURE_TTL) {
-      // Хостинг недавно отказал: пропускаем, чтобы не ждать его снова.
+      // The host refused recently: we skip it, so as not to wait for it
+      // again.
       reasons.push(t('upload.hostRecentlyFailed', { host: h.name }));
       continue;
     }
     if (h.max && size > h.max) {
-      // Файл больше потолка этого хостинга: отправлять его вслепую значит
-      // получить отказ после долгой загрузки. Пропускаем и говорим почему.
+      // The file is over this host's ceiling: sending it blindly means
+      // getting a refusal after a long upload. We skip it and say why.
       const why = t('upload.hostTooSmall', {
         host: h.name,
         max: sizeText(h.max),
@@ -1127,14 +1163,14 @@ module.exports = {
   MAX_UPLOAD, MAX_VIDEO_UPLOAD,
 };
 
-// --- точки подмены для тестов -------------------------------------------------
-// Зовёт их только тест. Проверка на каждый запрос стоит одно сравнение
-// undefined, в горячем пути это заметить нельзя.
-// Возвращают предыдущее значение, чтобы тест восстановил его в finally.
+// --- test substitution points ------------------------------------------------
+// Only a test calls them. The check costs one undefined comparison per
+// request, and in the hot path that must not be noticeable.
+// They return the previous value, so that the test can restore it in finally.
 module.exports.__setRequestForTests = (fn) => {
-  // Сохраняем именно текущую заглушку, а не обёртку request. Раньше
-  // сохранялась сама request, и после восстановления обёртка вызывала через
-  // __request саму себя: первый же настоящий запрос уходил в переполнение стека.
+  // We save the current stub, not the request wrapper. The request itself
+  // used to be saved, and after restoring it the wrapper called itself
+  // through __request: the first real request overflowed the stack.
   const prev = module.exports.__request;
   module.exports.__request = fn;
   return prev;

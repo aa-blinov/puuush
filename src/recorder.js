@@ -1,38 +1,42 @@
- 'use strict';
+'use strict';
 /**
- * Запись экрана со звуком.
+ * Screen recording with sound.
  *
- * Записывается не картинка и не звук по отдельности, а готовый файл: WebM с
- * дорожкой видео и дорожкой звука. Оба потока берутся в одном невидимом окне,
- * которое живёт всё время записи.
+ * What is recorded is not a picture and not a sound separately, but a
+ * finished file: a WebM with a video track and an audio track. Both streams
+ * are taken in one invisible window, which lives for as long as the recording
+ * does.
  *
- * Почему окно, а не съёмка кадра за кадром:
- * - MediaRecorder в Chromium кодирует видео аппаратно, и запись идёт сама,
- *   пока приложение не смотрит на кадры;
- * - звук микрофона и системный звук попадают в тот же поток, и синхронизация
- *   делается браузером, а не нашей склейкой;
- * - окно невидимо и не ворует фокус: запись встречи не должна отвлекать.
+ * Why a window and not a frame-by-frame grab:
+ * - MediaRecorder in Chromium encodes the video in hardware, and the
+ *   recording goes on by itself while the app does not look at the frames;
+ * - the microphone sound and the system sound land in the same stream, and
+ *   the synchronisation is done by the browser, not by our own stitching;
+ * - the window is invisible and does not steal the focus: recording a meeting
+ *   must not distract.
  *
- * Системный звук берётся только на Windows: там Chromium умеет отдавать
- * loopback-устройство вывода. На других системах доступен только микрофон,
- * и это сказано человеку, а не спрятано.
+ * The system sound is taken only on Windows: there Chromium can hand over a
+ * loopback output device. On other systems only the microphone is available,
+ * and that is said to the user, not hidden.
  */
 
 const path = require('node:path');
 const fs = require('node:fs');
 const { BrowserWindow, screen } = require('electron');
-const { t } = require('./i18n');
+const { t, getLang } = require('./i18n');
 
-/** Можно ли на этой системе записать системный звук. */
+/** Whether the system sound can be recorded on this system. */
 function canCaptureSystemAudio() {
   return process.platform === 'win32';
 }
 
 /**
- * Раскладка экранов: один большой холст и место каждого экрана на нём.
+ * The layout of the screens: one big canvas and the place of each screen on
+ * it.
  *
- * Холст размером с объединение экранов: два монитора рядом дают картинку
- * 3840x1080, и человек видит ровно то, что было на столе.
+ * A canvas the size of the union of the screens: two monitors side by side
+ * give a picture of 3840x1080, and the user sees exactly what was on the
+ * desk.
  */
 function layoutFor(displays) {
   const minX = Math.min(...displays.map((d) => d.bounds.x));
@@ -54,11 +58,13 @@ function layoutFor(displays) {
 }
 
 /**
- * Запись идёт, пока открыто окно: окно и есть источник потоков.
+ * The recording goes on while the window is open: the window is the source of
+ * the streams.
  *
- * Потоки раздаются по порядку экранов: первый запрос getDisplayMedia получает
- * первый экран, и так далее. Порядок важен, иначе звук и картинка разъедутся
- * по экранам.
+ * The streams are handed out in the order of the screens: the first
+ * getDisplayMedia request gets the first screen, and so on. The order
+ * matters, otherwise the sound and the picture get separated across the
+ * screens.
  */
 class Recorder {
   constructor({ dir, onStep = () => {} } = {}) {
@@ -68,7 +74,8 @@ class Recorder {
     this.file = null;
     this.stream = null;
     this.state = 'idle'; // idle | starting | recording | paused | stopping
-    // Учёт времени: пауза не должна попадать в длительность записи.
+    // The time accounting: a pause must not end up in the duration of the
+    // recording.
     this.startedAt = 0;
     this.pausedAt = 0;
     this.pausedTotal = 0;
@@ -77,48 +84,49 @@ class Recorder {
     this.sources = [];
     this.nextSource = 0;
     this.audioInfo = null;
-    // Куски пишутся в файл по мере поступления, а не копятся в памяти:
-    // запись встречи на час — это сотни мегабайт, и держать их в RAM
-    // означало бы уронить машину.
+    // The chunks are written into the file as they arrive, and do not pile up
+    // in memory: an hour-long recording of a meeting is hundreds of
+    // megabytes, and holding them in RAM would mean taking the machine down.
     this.out = null;
     this.written = 0;
     this.flush = Promise.resolve();
     this.stopTimer = null;
     this.resolveDone = null;
-    // Отдельные обещания: одно говорит «запись действительно началась»,
-    // другое — «файл готов». Прежде они были одним, и вызов, начавший
-    // запись, ждал её конца: кнопка в настройках висела занятой весь час.
+    // Separate promises: one says "the recording has really started", the
+    // other — "the file is ready". They used to be one, and the call that
+    // started the recording waited for its end: the button in the settings
+    // stayed busy for a whole hour.
     this.ready = null;
     this.readyResolve = null;
     this.readyReject = null;
     this.done = null;
   }
 
-  /** Экраны, которые записываем, и где каждый из них лежит. */
+  /** The screens we record, and where each of them is. */
   layout(displays = screen.getAllDisplays()) {
     return layoutFor(displays);
   }
 
-  /** Экраны, которые попадут в запись. */
+  /** The screens that end up in the recording. */
   displaysFor(allScreens, displayId = null) {
     if (allScreens) return screen.getAllDisplays();
     if (displayId != null && displayId !== '') {
       const chosen = screen.getAllDisplays().find((d) => String(d.id) === String(displayId));
       if (chosen) return [chosen];
     }
-    // Если конкретный экран не выбран, пишется тот, на котором человек
-    // работает: запись встречи — это одно окно, а не три монитора в ряд.
-    // Склеенные три монитора дают холст в 5760 точек, кодировать его дорого,
-    // а текст на нём всё равно нечитаем.
+    // If no particular screen is chosen, the one the user is working on is
+    // recorded: recording a meeting is one window, not three monitors in a
+    // row. Three stitched monitors give a canvas of 5760 pixels, encoding it
+    // is expensive, and the text on it is unreadable anyway.
     return [screen.getDisplayNearestPoint(screen.getCursorScreenPoint())];
   }
 
-  /** Экраны, которые попали в запись: по ним рисуется рамка. */
+  /** The screens that made it into the recording: the frame is drawn by them. */
   recordedDisplays() {
     return Array.isArray(this.displays) ? this.displays.slice() : [];
   }
 
-  /** Прямоугольники рамки в координатах экрана: экран или выбранная область. */
+  /** The frame rectangles in screen coordinates: a screen or the picked region. */
   frameBounds() {
     const region = this.region;
     return (this.displays || []).map((d) => (region
@@ -131,11 +139,11 @@ class Recorder {
       : { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height }));
   }
 
-  /** То, что страница записи спрашивает перед началом. */
+  /** What the recording page asks for before it starts. */
   describe() {
-    // Раскладка берётся та же, что посчитана при старте: если экраны
-    // поменялись между стартом и запросом страницы, картинка и звук
-    // разъехались бы по разным мониторам.
+    // The layout is the same one computed at the start: if the screens
+    // changed between the start and the page's request, the picture and the
+    // sound would have gone off to different monitors.
     return {
       layout: this.config ? this.config.layout : this.layout(),
       microphone: this.config ? this.config.microphone : true,
@@ -143,29 +151,35 @@ class Recorder {
       format: this.config ? this.config.format : 'video',
       fps: this.config ? this.config.fps : 30,
       systemAudio: this.config ? this.config.systemAudio : canCaptureSystemAudio(),
+      // The page shows its own messages, and they have to be in the language
+      // of the application like everything else.
+      lang: getLang(),
     };
   }
 
   /**
-   * Начать запись.
+   * Start the recording.
    *
-   * Возвращает промис, который завершится путём к файлу. Окно записи
-   * невидимое: запись встречи не должна ничем выглядывать.
+   * Returns a promise that resolves with the path to the file. The recording
+   * window is invisible: recording a meeting must not show through
+   * anything.
    */
   async start({ microphone = true, systemAudio = null, maxSeconds = 0, allScreens = false, displayId = null, micGain = 1, region = null, format = 'video', fps = 30 } = {}) {
     if (this.state !== 'idle') throw new Error(t('rec.alreadyRunning'));
     this.state = 'starting';
 
-    // GIF пишется без звука: в этом формате его всё равно нет.
+    // A GIF is written without sound: this format has none anyway.
     const gif = format === 'gif';
     const withMic = gif ? false : microphone;
     const sys = gif ? false : (systemAudio === null ? canCaptureSystemAudio() : !!systemAudio);
     const displays = this.displaysFor(allScreens, displayId);
-    // Запоминаем выбранные экраны: по ним рисуется рамка, и брать их
-    // повторно нельзя — курсор к этому моменту мог уже уехать на другой.
+    // We remember the chosen screens: the frame is drawn by them, and they
+    // cannot be taken again — the cursor may have moved to another one by
+    // then.
     this.displays = displays;
-    // Область в логических пикселях экрана: кадр рисуется сдвинутым так,
-    // чтобы выбранный прямоугольник лёг в левый верхний угол холста.
+    // The region in the logical pixels of the screen: the frame is drawn
+    // shifted, so that the picked rectangle lands in the top left corner of
+    // the canvas.
     this.region = region || null;
     const layout = this.layout(displays);
     if (region && displays.length === 1) {
@@ -180,8 +194,8 @@ class Recorder {
       }];
     }
 
-    // Файл записи: имя с миллисекундами, чтобы две записи подряд не
-    // перезаписали друг друга.
+    // The recording file: the name with milliseconds, so that two recordings
+    // in a row do not overwrite each other.
     const name = 'record-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + (gif ? 'gif' : 'webm');
     this.file = path.join(this.dir, name);
 
@@ -193,22 +207,24 @@ class Recorder {
         preload: path.join(__dirname, 'preload-recorder.js'),
         contextIsolation: true,
         nodeIntegration: false,
-        // AudioContext в скрытом окне не должен ждать жеста пользователя:
-        // без этого микрофон и loopback могли остаться двумя дорожками.
+        // The AudioContext in a hidden window must not wait for a user
+        // gesture: without this the microphone and the loopback could have
+        // stayed two separate tracks.
         autoplayPolicy: 'no-user-gesture-required',
-        // getDisplayMedia в окне без картинки работает нормально, но
-        // разрешение на микрофон Chromium спрашивает сам, если обработчика
-        // разрешений нет. Обработчик ниже разрешает всё, что просит страница
-        // записи: больше она всё равно ничего не просит.
+        // getDisplayMedia works fine in a window without a picture, but
+        // Chromium asks for the microphone permission itself if there is no
+        // permission handler. The handler below allows everything the
+        // recording page asks for: it asks for nothing else anyway.
         backgroundThrottling: false,
       },
     });
     this.win.webContents.on('will-navigate', (e) => e.preventDefault());
     this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-    // Источники экранов выдаются по одному на запрос страницы. Берутся
-    // только те, что принадлежат записываемым экранам: desktopCapturer
-    // отдаёт все, а порядок у него не обязан совпадать с порядком экранов.
+    // The screen sources are handed out one per request of the page. Only
+    // the ones that belong to the recorded screens are taken:
+    // desktopCapturer hands over all of them, and its order is not required
+    // to match the order of the screens.
     const all = await require('electron').desktopCapturer.getSources({
       types: ['screen'],
       thumbnailSize: { width: 1, height: 1 },
@@ -221,8 +237,8 @@ class Recorder {
         const src = this.sources[this.nextSource];
         this.nextSource += 1;
         if (!src) return callback({ video: null });
-        // Loopback отдаёт системный звук: на Windows это единственный путь
-        // записать то, что играет на колонках.
+        // The loopback gives the system sound: on Windows it is the only way
+        // to record what plays on the speakers.
         callback({
           video: src,
           audio: sys && this.nextSource === 1 ? 'loopback' : undefined,
@@ -231,7 +247,8 @@ class Recorder {
       { useSystemPicker: false }
     );
 
-    // Разрешения: микрофон и захват экрана разрешаем, всё прочее — нет.
+    // Permissions: the microphone and the screen capture are allowed,
+    // everything else is not.
     this.win.webContents.session.setPermissionRequestHandler((_wc, permission, cb) => {
       cb(permission === 'media' || permission === 'audioCapture' || permission === 'display-capture');
     });
@@ -247,10 +264,12 @@ class Recorder {
       format: gif ? 'gif' : 'video',
       fps: Number(fps) === 60 ? 60 : 30,
     };
-    // Файл открывается сразу: куски пишутся в него по мере поступления.
+    // The file is opened right away: the chunks are written into it as they
+    // arrive.
     this.out = fs.createWriteStream(this.file);
-    // Диск мог кончиться, файл мог оказаться на отсоединённом носителе.
-    // Без обработчика EventEmitter бросает исключение в главный процесс.
+    // The disk could have run out, the file could have landed on a detached
+    // drive. Without an EventEmitter handler it throws into the main
+    // process.
     this.out.on('error', (e) => {
       if (this.state !== 'idle') {
         this.fail(t('rec.failed', { error: e.message }));
@@ -266,8 +285,9 @@ class Recorder {
       this.readyReject = reject;
     });
 
-    // Страница пропала (упала, закрылась): запись не может продолжаться, и
-    // ждать её конца бессмысленно. Без этого запись висела бы до таймера.
+    // The page vanished (crashed, closed): the recording cannot go on, and
+    // waiting for its end is pointless. Without this the recording would
+    // hang until the timer.
     this.win.webContents.on('render-process-gone', () => {
       this.fail(t('rec.windowGone'));
     });
@@ -285,12 +305,13 @@ class Recorder {
       this.win.webContents.once('did-fail-load', (_e, code, desc) => reject(new Error(desc || code)));
     });
 
-    // Ждём, пока страница правда начнёт запись. Только после этого вызов
-    // возвращается, и человек может остановить запись тем же хоткеем.
+    // We wait until the page really starts the recording. Only after that
+    // does the call return, and the user can stop the recording with the
+    // same hotkey.
     //
-    // Страница может не ответить вовсе (зависший MediaRecorder, отказ в
-    // разрешении без исключения). Без предела запись висела бы молча, а
-    // приложение считало бы, что она идёт.
+    // The page may not answer at all (a hung MediaRecorder, a refused
+    // permission without an exception). Without a limit the recording would
+    // hang silently, and the app would think it was going on.
     const startGuard = setTimeout(() => {
       this.fail(t('rec.startTimeout'));
     }, 20000);
@@ -309,20 +330,22 @@ class Recorder {
     return { file: this.file, layout };
   }
 
-  /** Обещание готового файла: разрешается, когда запись остановлена. */
+  /** The promise of the finished file: it resolves when the recording stops. */
   whenDone() {
     return this.done;
   }
 
   /**
-   * Кусок файла от страницы записи.
+   * A chunk of the file from the recording page.
    *
-   * Куски пишутся в файл подряд, без ожидания: сначала первый, потом второй.
-   * Порядок кусков важен — это поток одного файла, и переставлять их нельзя.
+   * The chunks are written into the file one after another, without waiting:
+   * first the first, then the second. The order of the chunks matters — this
+   * is the stream of a single file, and they cannot be rearranged.
    */
   writeChunk(bytes) {
-    // Последний кусок приходит уже после stop(): состояние в этот момент
-    // «stopping», и отбрасывать его нельзя — файл останется без конца.
+    // The last chunk arrives already after stop(): the state at that moment
+    // is "stopping", and it must not be dropped — the file would be left
+    // without an end.
     if ((this.state !== 'recording' && this.state !== 'paused' && this.state !== 'stopping') || !bytes || !bytes.length) {
       return Promise.resolve(false);
     }
@@ -341,13 +364,14 @@ class Recorder {
         reject(e);
       }
     }));
-    // Ошибку забирает тот, кто ждёт этот кусок. Очередь при этом обязана
-    // остаться рабочей: reject в this.flush заклинил бы все следующие куски.
+    // The error is taken by whoever waits for this chunk. The queue has to
+    // stay workable meanwhile: a reject in this.flush would jam all the
+    // following chunks.
     this.flush = task.then(() => {}, () => {});
     return task;
   }
 
-  /** Страница сообщила, что запись пошла, и какие звуковые источники взяла. */
+  /** The page reported that the recording started, and which sound sources it took. */
   markStarted(info = null) {
     this.audioInfo = info && typeof info === 'object' ? info : null;
     this.state = 'recording';
@@ -364,11 +388,11 @@ class Recorder {
   }
 
   /**
-   * Пауза и продолжение.
+   * Pause and resume.
    *
-   * MediaRecorder умеет и то и другое: во время паузы куски не появляются,
-   * а время записи не растёт. Остановка из паузы сначала продолжает запись,
-   * иначе MediaRecorder может не отдать последний кусок.
+   * MediaRecorder does both: during the pause the chunks do not appear, and
+   * the recording time does not grow. A stop from a pause first resumes the
+   * recording, otherwise MediaRecorder may not hand over the last chunk.
    */
   pause() {
     if (this.state !== 'recording') return false;
@@ -387,22 +411,23 @@ class Recorder {
     return true;
   }
 
-  /** Сколько миллисекунд уже пишется, без пауз. */
+  /** How many milliseconds have been written so far, without the pauses. */
   elapsedMs() {
     if (!this.startedAt) return 0;
     const now = this.pausedAt || Date.now();
     return Math.max(0, now - this.startedAt - this.pausedTotal);
   }
 
-  /** Страница сообщила об ошибке. */
+  /** The page reported an error. */
   fail(message) {
     const err = new Error(message);
     const wasIdle = this.state === 'idle';
     this.state = 'idle';
     this.discardFile();
     this.cleanup();
-    // Оба обещания получают отказ: одно ждёт начало записи, другое — файл.
-    // Раньше отказ получало только второе, и начавший запись вызов висел.
+    // Both promises get the refusal: one waits for the start of the
+    // recording, the other — for the file. The refusal used to go only to
+    // the second, and the call that started the recording hung.
     if (this.readyReject) {
       const r = this.readyReject;
       this.readyReject = null;
@@ -419,15 +444,16 @@ class Recorder {
   }
 
   /**
-   * Остановить запись и сохранить файл.
+   * Stop the recording and save the file.
    *
-   * Сначала странице уходит команда «стоп», она дописывает последний кусок и
-   * отвечает. Только после этого файл считается готовым.
+   * First the page gets the "stop" command, it writes the last chunk and
+   * answers. Only after that the file counts as ready.
    */
   async stop() {
-    // Остановку могли нажать сразу после старта, пока страница ещё
-    // поднимала потоки. Ждём начало записи, а не отвечаем «нечего
-    // останавливать»: иначе первое нажатие терялось бы.
+    // The stop could have been pressed right after the start, while the page
+    // was still bringing up the streams. We wait for the start of the
+    // recording, and do not answer "there is nothing to stop": otherwise the
+    // first press would have been lost.
     if (this.state === 'starting' && this.ready) {
       await this.ready.catch(() => {});
     }
@@ -442,9 +468,9 @@ class Recorder {
     if (this.win && !this.win.isDestroyed()) {
       this.win.webContents.send('puuush:rec-stop');
     }
-    // Страница может не ответить: окно закрылось, вкладка упала. Без
-    // предельного времени запись висела бы вечно, и файл остался бы
-    // незакрытым.
+    // The page may not answer: the window closed, the tab crashed. Without
+    // a time limit the recording would hang forever, and the file would stay
+    // unclosed.
     const guard = setTimeout(() => {
       if (this.onStopped) this.markStopped();
     }, 10000);
@@ -454,8 +480,8 @@ class Recorder {
 
     const size = this.written;
     const file = this.file;
-    // Файл закрывается до ответа: пока он не дописан, читатель по ссылке
-    // получил бы обрезанную запись.
+    // The file is closed before the answer: while it is not fully written, a
+    // reader by the link would get a truncated recording.
     await this.flush;
     await new Promise((resolve) => {
       if (!this.out) return resolve();
@@ -470,8 +496,8 @@ class Recorder {
       return null;
     }
     this.state = 'idle';
-    // Файл готов. Обещание разрешается здесь, и только его держатель
-    // загружает файл: загрузка делается ровно один раз.
+    // The file is ready. The promise resolves here, and only its holder
+    // uploads the file: the upload happens exactly once.
     if (this.resolveDone) {
       const r = this.resolveDone;
       this.resolveDone = null;
@@ -481,7 +507,7 @@ class Recorder {
     return { path: file, size };
   }
 
-  /** Страница дописала последний кусок. */
+  /** The page has written the last chunk. */
   markStopped() {
     if (this.onStopped) {
       const r = this.onStopped;
@@ -490,11 +516,11 @@ class Recorder {
     }
   }
 
-  /** Окно закрыли, страница пропала: запись без результата. */
+  /** The window was closed, the page vanished: a recording without a result. */
   cleanup() {
     if (this.stopTimer) { clearTimeout(this.stopTimer); this.stopTimer = null; }
     if (this.win && !this.win.isDestroyed()) {
-      try { this.win.destroy(); } catch (e) { /* уже закрыто */ }
+      try { this.win.destroy(); } catch (e) { /* already closed */ }
     }
     this.win = null;
     this.startedAt = 0;
@@ -504,25 +530,25 @@ class Recorder {
     this.nextSource = 0;
   }
 
-  /** Запись сорвалась: файл недописан, его надо убрать с диска. */
+  /** The recording fell apart: the file is unfinished, it has to leave the disk. */
   discardFile() {
     if (this.out) {
-      try { this.out.destroy(); } catch (e) { /* уже закрыт */ }
+      try { this.out.destroy(); } catch (e) { /* already closed */ }
       this.out = null;
     }
     if (this.file) {
-      try { fs.unlinkSync(this.file); } catch (e) { /* файла могло не быть */ }
+      try { fs.unlinkSync(this.file); } catch (e) { /* the file might not have been there */ }
     }
   }
 }
 
 /**
- * Источники экранов в порядке записываемых экранов.
+ * The screen sources in the order of the recorded screens.
  *
- * desktopCapturer отдаёт все экраны подряд, и порядок у него не обязан
- * совпадать с порядком из screen.getAllDisplays. Если перепутать, запись
- * начнётся с чужого монитора. Здесь источник подбирается к экрану теми же
- * признаками, что и при снимке: идентификатор, имя, пропорции.
+ * desktopCapturer hands over all the screens in a row, and its order is not
+ * required to match the order from screen.getAllDisplays. Mix them up, and
+ * the recording starts on the wrong monitor. Here the source is matched to
+ * the screen by the same signs as in a shot: identifier, name, proportions.
  */
 function orderSources(sources, displays) {
   const used = new Set();
@@ -541,24 +567,39 @@ function orderSources(sources, displays) {
       out.push(src);
     }
   }
-  // Если сопоставить не удалось, лучше записать все источники по порядку,
-  // чем не записать ничего.
+  // If the matching failed, it is better to record all the sources in order
+  // than to record nothing.
   if (!out.length) return sources.slice();
   return out;
 }
 
 /**
- * Каналы IPC страницы записи.
+ * The IPC channels of the recording page.
  *
- * Вынесены сюда, а не в main.js, потому что относятся к записи: и главный
- * процесс, и проверка записи должны ставить их одинаково. Раньше страница
- * записи была бы мёртвой без главного процесса, и ошибка «нет обработчика»
- * вылезала бы только при запуске приложения.
+ * They are put here, and not in main.js, because they belong to the
+ * recording: both the main process and the recording check have to set them
+ * up the same way. The recording page used to be dead without the main
+ * process, and the "no handler" error surfaced only when the app started.
  */
 function registerRecorderIpc(getRecorder, { t, ipcMain }) {
   const handle = (channel, fn) =>
     ipcMain.handle(channel, (_e, arg) => fn(_e, arg));
 
+  /**
+   * The message of a recording error.
+   *
+   * The page sends a dictionary key when it has no detail of its own, so
+   * that the wording follows the language of the application. A real message
+   * from the browser is passed through as it is: only the keys listed here
+   * are translated, so a message that happens to look like a key stays as
+   * the browser wrote it.
+   */
+  const ERROR_KEYS = new Set(['rec.frame.error', 'rec.notFinished']);
+  const resolveMessage = (message) => {
+    const text = String(message || '');
+    if (!text) return '';
+    return ERROR_KEYS.has(text) ? t(text) : text;
+  };
   handle('puuush:rec-layout', () => {
     const rec = getRecorder();
     if (!rec) throw new Error(t('rec.notRunning'));
@@ -582,16 +623,17 @@ function registerRecorderIpc(getRecorder, { t, ipcMain }) {
     const rec = getRecorder();
     return rec ? rec.resume() : false;
   });
-  // Первым приходит событие IPC, сообщение вторым: раньше сюда попадало событие,
-  // и любая ошибка записи превращалась в «[object Object]».
+  // The IPC event comes first, the message second: the event used to end up
+  // here, and any recording error turned into "[object Object]".
   handle('puuush:rec-error', (_e, message) => {
     const rec = getRecorder();
-    if (rec) rec.fail(String(message || t('rec.failed', { error: '' })));
+    if (rec) rec.fail(String(resolveMessage(message) || t('rec.failed', { error: '' })));
     return true;
   });
-  // Кусок файла: invoke возвращается, когда кусок лёг в поток записи.
-  // Раньше здесь стоял send без ответа, и последний кусок мог прийти после
-  // закрытия файла — запись теряла конец.
+  // A chunk of the file: invoke returns when the chunk has landed in the
+  // write stream. There used to be a send without an answer here, and the
+  // last chunk could arrive after the file was closed — the recording lost
+  // its end.
   handle('puuush:rec-chunk', async (_e, bytes) => {
     const rec = getRecorder();
     if (!rec || !bytes) return false;

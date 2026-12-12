@@ -1,9 +1,9 @@
 import js from '@eslint/js';
 import globals from 'globals';
 
-// Только то, что ловит настоящие ошибки: необъявленные имена, опечатки,
-// недостижимый код. Стиль не проверяется: комментарии и форматирование —
-// дело автора, а не линтера.
+// Only what catches real mistakes: undeclared names, typos, unreachable
+// code. The style is not checked: the comments and the formatting are the
+// business of the author, not of the linter.
 export default [
   { ignores: ['node_modules/**', 'dist/**', 'src/renderer/**', 'site/**', 'renderer/**'] },
   js.configs.recommended,

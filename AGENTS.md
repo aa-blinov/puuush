@@ -18,7 +18,7 @@ npm run lint          # ESLint: undefined names and dead code, no style rules
 npm run check         # build the windows, lint, svelte-check, the tests
 npm run test:electron # the checks that need a real Electron window
 npm run build:renderer # build the two windows from renderer/
-npm run shots         # re-take the screenshots in the README
+npm run shots         # re-take the screenshots in the README (English only)
 npm run icons         # re-render the icons from assets/icon.svg
 npm run dist          # build for macOS, Windows and Linux
 npm run dist:linux    # build one platform
@@ -67,16 +67,16 @@ with the matching section of `CHANGELOG.md` as the body.
 
 ## Traps
 
-- **Версия в теге и в package.json должны совпадать.** Workflow проверяет это
-  сам и останавливается, если они разошлись: релиз с чужим номером хуже,
-  чем никакого.
-- **Сборка идёт нативно на своей ОС.** `.dmg` собирается только на macOS, а
-  `.exe` только на Windows, и обе архитектуры macOS — на своих раннерах.
-  Кросс-сборка electron-builder не умеет.
-- **Подпись есть только у сборок, которые кто-то подписал.** Сейчас её нет:
-  macOS спросит про незнакомого разработчика, Windows — про SmartScreen, и
-  оба раза это снимается одним кликом. Автообновление без подписи не
-  приедет, поэтому его и нет.
+- **The version in the tag and in package.json must match.** The workflow
+  checks this itself and stops if they have drifted apart: a release with
+  somebody else's number is worse than no release at all.
+- **The build runs natively on its own OS.** A `.dmg` is built only on
+  macOS, and an `.exe` only on Windows, and both macOS architectures — on
+  their own runners. electron-builder cannot cross-build.
+- **There is a signature only on the builds somebody signed.** Right now
+  there is none: macOS will ask about an unknown developer, Windows about
+  SmartScreen, and both times it is cleared with one click. An auto-update
+  without a signature will not arrive, which is why there is no auto-update.
 
 - **The windows are built, and the build is not optional.** `src/renderer/`
   is not in git. A change to `renderer/` without a build leaves the app
@@ -91,20 +91,28 @@ with the matching section of `CHANGELOG.md` as the body.
   `electron` and a handful of Node modules, and nothing else. Data for the
   renderer comes over IPC.
 - **The words of the interface live in two dictionaries.**
-  `src/locales/en.json` and `src/locales/ru.json`, и читают их и главный
-  процесс, и окна. Новое слово идёт в оба файла: в тестах проверки берут
-  текст из словаря, а не пишут руками.
-- **Язык по умолчанию — по системной локали**: русская система получает русский, остальные английский; выбор в настройках перебивает.
-  Выбор лежит в `settings.json` рядом с остальными, и главный процесс
-  переключает язык на лету, когда окно его меняет.
-- **Сайт лежит в `site/` и публикуется сам.** Это обычные HTML и CSS без
-  сборки: workflow `pages.yml` отдаёт каталог `site/` как есть. Картинки для
-  сайта снимает `npm run shots` вместе с картинками для README, и лежат они
-  в `site/media/`.
-- **Свой сервер внутри зовётся `own`.** Раньше он звался «свой box», и
-  главный процесс узнавал о его сбое по совпадению в тексте. С переводом
-  текст перестал быть надёжным признаком, и сбой теперь помечается на самой
-  ошибке.
+  `src/locales/en.json` and `src/locales/ru.json`, and both the main process
+  and the windows read them. A new word goes into both files: the checks in
+  the tests take the text from the dictionary rather than writing it by hand.
+- **The default language follows the system locale**: a Russian system gets
+  Russian, the others get English; the choice in the settings overrides it.
+  The choice lies in `settings.json` next to everything else, and the main
+  process switches the language on the fly when a window changes it.
+- **The site lies in `site/` and publishes itself.** It is plain HTML and
+  CSS without a build: the `pages.yml` workflow serves the `site/` directory
+  as it is. The pictures for the site are taken by `npm run shots` together
+  with the pictures for the README, and they live in `site/media/`.
+- **The screenshots are English.** `npm run shots` takes every picture in
+  English, and it does not take a Russian one any more. English is the
+  default language of the application, and a second picture in another
+  language only says that the app can be translated — which the language
+  switch in the settings already says. The mock screen behind the region
+  picker is English for the same reason: a Russian word in the picture would
+  be read as part of the product.
+- **The own server is called `own` inside.** It used to be called "own box",
+  and the main process learned of its failure by a match in the text. With
+  the translation the text stopped being a reliable sign, and the failure is
+  now marked on the error itself.
 
 - **The crop is in device pixels, not pointer pixels.** `display.scaleFactor`
   is the wrong number on some setups, and `src/capture.js` says so in a

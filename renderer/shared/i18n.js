@@ -1,9 +1,9 @@
 /**
- * Язык окон интерфейса.
+ * The language of the interface windows.
  *
- * Те же словари, что и у главного процесса, но читаются они здесь иначе:
- * окно перерисовывается само, когда язык меняется, поэтому переводчик лежит
- * в хранилище, а текст достаётся через $t('ключ').
+ * The same dictionaries as the main process has, but they are read here
+ * differently: the window repaints itself when the language changes, so the
+ * translator lives in a store and the text is fetched through $t('key').
  *
  *   import { t } from '../shared/i18n.js';
  *   <button>{$t('ui.close')}</button>
@@ -21,7 +21,7 @@ export const DEFAULT_LANG = 'en';
 
 const dicts = { en, ru };
 
-/** Текущий язык окна. */
+/** The current language of the window. */
 export const lang = writable(DEFAULT_LANG);
 
 export function setLang(next) {
@@ -37,7 +37,7 @@ function translate(dict, key, vars) {
   );
 }
 
-/** Переводчик: $t('ui.close'). */
+/** The translator: $t('ui.close'). */
 export const t = derived(lang, ($lang) => {
   const dict = dicts[$lang] || dicts[DEFAULT_LANG];
   return (key, vars) => translate(dict, key, vars);
