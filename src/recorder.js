@@ -582,7 +582,9 @@ function registerRecorderIpc(getRecorder, { t, ipcMain }) {
     const rec = getRecorder();
     return rec ? rec.resume() : false;
   });
-  handle('puuush:rec-error', (message) => {
+  // Первым приходит событие IPC, сообщение вторым: раньше сюда попадало событие,
+  // и любая ошибка записи превращалась в «[object Object]».
+  handle('puuush:rec-error', (_e, message) => {
     const rec = getRecorder();
     if (rec) rec.fail(String(message || t('rec.failed', { error: '' })));
     return true;
