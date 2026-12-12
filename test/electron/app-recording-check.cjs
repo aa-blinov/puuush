@@ -13,6 +13,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
+require('./fake-media.cjs');
 
 const SRC = path.join(__dirname, '..', '..', 'src');
 app.on('window-all-closed', () => {});
