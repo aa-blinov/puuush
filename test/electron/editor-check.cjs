@@ -20,6 +20,8 @@ process.on('unhandledRejection', (e) => {
 setTimeout(() => { console.error('  ПРОВАЛ: не уложилась в две минуты'); process.exit(1); }, 120000).unref?.();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Шаг, который не вернулся за 20 секунд, называется по имени, а не тонет в общем таймауте. */
+const within = (promise, label) => Promise.race([promise, sleep(20000).then(() => { throw new Error('завис шаг: ' + label); })]);
 let bad = 0;
 const check = (ok, name, note = '') => { if (!ok) bad++; console.log(`  ${ok ? 'ОК   ' : 'ПРОВАЛ'} ${name} ${note}`); };
 
@@ -69,11 +71,11 @@ app.whenReady().then(async () => {
   // 1. Прямоугольник красным, потом отправка.
   makePng(file);
   let p = openEditor(file, opts);
-  let win = await editorWindow();
+  let win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'r');
   await drag(win, 50, 50, 250, 200);
   await key(win, 'Enter');
-  let res = await p;
+  let res = await within(p, 'ожидание ответа редактора');
   check(res && res.action === 'send', 'Enter отправляет');
   check(res && res.width === 400 && res.height === 300, 'размер без обрезки сохранён', JSON.stringify(res));
   let img = nativeImage.createFromPath(file);
@@ -87,11 +89,11 @@ app.whenReady().then(async () => {
   // 2. Обрезка и копирование.
   makePng(file);
   p = openEditor(file, opts);
-  win = await editorWindow();
+  win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'c');
   await drag(win, 100, 100, 300, 250);
   await key(win, 'c', { ctrlKey: true });
-  res = await p;
+  res = await within(p, 'ожидание ответа редактора');
   check(res && res.action === 'copy', 'Ctrl+C копирует');
   check(res && res.width === 200 && res.height === 150, 'обрезка 200×150', JSON.stringify(res));
   const size = nativeImage.createFromPath(file).getSize();
@@ -101,11 +103,11 @@ app.whenReady().then(async () => {
   makePng(file);
   const before = fs.readFileSync(file);
   p = openEditor(file, opts);
-  win = await editorWindow();
+  win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'r');
   await drag(win, 10, 10, 100, 100);
   await key(win, 'Escape');
-  res = await p;
+  res = await within(p, 'ожидание ответа редактора');
   check(res === null, 'Esc отменяет');
   check(Buffer.compare(before, fs.readFileSync(file)) === 0, 'файл при отмене не тронут');
 
@@ -117,11 +119,11 @@ app.whenReady().then(async () => {
   }
   fs.writeFileSync(file, nativeImage.createFromBitmap(stripes, { width: 400, height: 300 }).toPNG());
   p = openEditor(file, opts);
-  win = await editorWindow();
+  win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'b');
   await drag(win, 100, 100, 220, 200);
   await key(win, 'Enter');
-  await p;
+  await within(p, 'ожидание ответа редактора');
   bm = nativeImage.createFromPath(file).toBitmap();
   const a = bm[(150 * 400 + 160) * 4]; const b = bm[(150 * 400 + 161) * 4];
   check(a === b, 'в мозаике соседние пиксели совпадают', `${a} ${b}`);
