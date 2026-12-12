@@ -7,7 +7,7 @@
 const { t, LANGS } = require('./i18n');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app } = require('electron');
+const { app, safeStorage } = require('electron');
 
 const HISTORY_LIMIT = 30;
 const HOST_NAMES = ['auto', 'own', 's3', 'catbox', 'litterbox', 'x0', 'uguu', 'pomf2'];
@@ -45,6 +45,8 @@ const DEFAULTS = {
   },
   openAfterUpload: false,
   keepLocalCopy: true,
+  // Редактор между выбором области и отправкой: стрелки, текст, пиксели, обрезка.
+  editor: true,
   saveDir: '', // пусто -> Pictures/puuush
   launchAtLogin: false, // только macOS и Windows; на Linux Electron это не умеет
   lang: 'en', // язык интерфейса; русский включается в настройках
@@ -195,8 +197,52 @@ function systemLang() {
   }
 }
 
+// Секреты в файле настроек: ключ записи своего сервера и секрет S3. Открытым
+// текстом их читает любая программа с доступом к профилю, поэтому на диск они
+// ложатся зашифрованными ключом ОС (DPAPI, Keychain, libsecret). Где шифрования
+// нет, остаётся прежний открытый текст: хуже, чем было, не станет.
+const ENC = 'enc:v1:';
+const SECRET_FIELDS = [['own', 'write_key'], ['s3', 'secret_key'], ['s3', 'access_key']];
+
+function canEncrypt() {
+  try {
+    return !!(safeStorage && safeStorage.isEncryptionAvailable());
+  } catch {
+    return false;
+  }
+}
+
+function mapSecrets(settings, fn) {
+  const out = { ...settings };
+  for (const [group, key] of SECRET_FIELDS) {
+    if (out[group] && typeof out[group][key] === 'string' && out[group][key]) {
+      out[group] = { ...out[group], [key]: fn(out[group][key]) };
+    }
+  }
+  return out;
+}
+
+function sealSecrets(settings) {
+  if (!canEncrypt()) return settings;
+  return mapSecrets(settings, (v) =>
+    v.startsWith(ENC) ? v : ENC + safeStorage.encryptString(v).toString('base64'));
+}
+
+function openSecrets(settings) {
+  return mapSecrets(settings, (v) => {
+    if (!v.startsWith(ENC)) return v;
+    try {
+      return safeStorage.decryptString(Buffer.from(v.slice(ENC.length), 'base64'));
+    } catch {
+      // Профиль перенесли на другую машину или учётную запись: расшифровать
+      // нечем, и пустой ключ честнее, чем отправлять шифртекст как пароль.
+      return '';
+    }
+  });
+}
+
 function getSettings() {
-  const saved = readJson('settings.json', {}, validSettings);
+  const saved = openSecrets(readJson('settings.json', {}, validSettings));
   const merged = { ...DEFAULTS, ...saved };
   merged.own = { ...DEFAULTS.own, ...(saved.own || {}) };
   merged.s3 = { ...DEFAULTS.s3, ...(saved.s3 || {}) };
@@ -248,7 +294,7 @@ function setSettings(patch) {
   if (patch.own) next.own = { ...current.own, ...patch.own };
   if (patch.s3) next.s3 = { ...current.s3, ...patch.s3 };
   checkHotkeys(next);
-  if (!writeJson('settings.json', next)) {
+  if (!writeJson('settings.json', sealSecrets(next))) {
     throw new Error(t('store.cannotWrite'));
   }
   return next;
@@ -259,7 +305,7 @@ const SETTING_TYPES = {
   hostOrder: 'array',
   host: 'string', saveDir: 'string',
   lang: 'string', theme: 'string', pauseHotkey: 'string',
-  openAfterUpload: 'boolean', keepLocalCopy: 'boolean', launchAtLogin: 'boolean',
+  openAfterUpload: 'boolean', keepLocalCopy: 'boolean', editor: 'boolean', launchAtLogin: 'boolean',
   recordMicrophone: 'boolean', recordSystemAudio: 'boolean', recordAllScreens: 'boolean',
   recordScreen: 'string', recordMaxSeconds: 'number',
   recordTarget: 'string', recordMicGain: 'number',

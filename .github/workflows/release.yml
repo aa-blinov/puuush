@@ -100,6 +100,13 @@ jobs:
       - run: npm run build:renderer
       - name: Сборка
         if: matrix.name == 'linux' || matrix.name == 'windows'
+        # Подпись Windows включается сама, когда в секретах репозитория
+        # появляются WIN_CSC_LINK (pfx в base64) и WIN_CSC_KEY_PASSWORD:
+        # electron-builder берёт их из окружения. Пока секретов нет, переменные
+        # пустые, и сборка остаётся неподписанной, как и раньше.
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run ${{ matrix.script }}
       - name: Сборка (macOS)
         if: matrix.name != 'linux' && matrix.name != 'windows'

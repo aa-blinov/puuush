@@ -48,3 +48,28 @@ jobs:
         env:
           ELECTRON_DISABLE_SANDBOX: '1'
         run: xvfb-run -a npm run test:electron
+
+  # Запись экрана, трей и защита окон от захвата ведут себя по-разному на
+  # разных ОС, а Ubuntu под xvfb этого не видит. Здесь гоняем сборку окон,
+  # svelte-check и юнит-тесты на родных системах; окна Electron остаются на
+  # Linux, где есть виртуальный дисплей.
+  native:
+    name: Check on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm run check

@@ -14,7 +14,8 @@ npm ci          # install
 npm start       # run the app
 npm run cli     # run the app from the command line
 npm test              # the Node test runner, two files
-npm run check         # build the windows, svelte-check, the tests
+npm run lint          # ESLint: undefined names and dead code, no style rules
+npm run check         # build the windows, lint, svelte-check, the tests
 npm run test:electron # the checks that need a real Electron window
 npm run build:renderer # build the two windows from renderer/
 npm run shots         # re-take the screenshots in the README
@@ -37,6 +38,8 @@ windows first, and `npm run check` is what CI runs.
 | `src/cli.js`, `src/selftest.js` | `--cli` and `--selftest`. Both get what they need from `main.js` as arguments, none touches the tray itself. |
 | `src/toast.js` | The corner popup "copied to the clipboard". No focus, no mouse, gone in a few seconds; not a main window. |
 | `src/hotkey.js` | Hotkey string parsing. Pure. |
+| `src/editor.js`, `src/preload-editor.js` | The screenshot editor window. It returns an action and writes the edited PNG over the shot; it never uploads. |
+| `src/window-chrome.js` | Built pages, window background and themed titlebar overlay, shared by settings, gallery and editor. |
 | `src/capture.js` | The screen capture and the crop. Knows about display scaling, nothing else. |
 | `src/clipboard.js` | The clipboard: text, the picture out of it, the picture into it. Asynchronous in Electron 44, so every call is awaited. |
 | `src/upload.js` | The upload targets, the fallback order, the file name rules. Knows nothing about Electron. |
@@ -185,6 +188,15 @@ with the matching section of `CHANGELOG.md` as the body.
   `.window-drag` strip at the top moves the window. The windows call
   `setMenu(null)` and hide the menu bar; do not put a web titlebar in front
   of the overlay.
+
+- **Secrets are encrypted in `settings.json`.** `own.write_key` and the S3
+  keys go through `safeStorage` in `store.js` (`enc:v1:` prefix). The test
+  shims of `electron` have no `safeStorage`, so the code treats it as
+  optional. Do not read the file around `getSettings()`.
+- **The editor works in snapshot pixels.** `renderer/editor/engine.js` keeps
+  shapes in the coordinates of the image and scales stroke width with
+  `unit()`, so a Retina shot is not annotated with hairlines. The pixelate
+  tool flattens into the exported PNG; it is not a reversible overlay.
 
 ## Style / safety rails
 

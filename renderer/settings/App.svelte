@@ -102,6 +102,7 @@
   let saveDir = '';
   let openAfterUpload = false;
   let keepLocalCopy = true;
+  let editor = true;
   let launchAtLogin = false;
   let recordMicrophone = true;
   let recordSystemAudio = true;
@@ -433,6 +434,7 @@
     s3PublicBase = (next.s3 && next.s3.public_base) || '';
     openAfterUpload = !!next.openAfterUpload;
     keepLocalCopy = next.keepLocalCopy !== false;
+    editor = next.editor !== false;
     launchAtLogin = !!next.launchAtLogin;
     recordMicrophone = next.recordMicrophone !== false;
     recordSystemAudio = next.recordSystemAudio !== false;
@@ -733,6 +735,10 @@
 
   async function onOpenAfterUploadChange() {
     await save({ openAfterUpload });
+  }
+
+  async function onEditorChange() {
+    await save({ editor });
   }
 
   async function onKeepLocalCopyChange() {
@@ -1385,6 +1391,11 @@
             {$t('ui.check.openInBrowser')}
           </Checkbox>
         </div>
+        <FormField hint={$t('ui.hint.editor')}>
+          <Checkbox id="editor" bind:checked={editor} on:change={onEditorChange}>
+            {$t('ui.check.editor')}
+          </Checkbox>
+        </FormField>
         <FormField hint={$t('ui.hint.keepLocalCopy')}>
           <Checkbox id="keepLocalCopy" bind:checked={keepLocalCopy} on:change={onKeepLocalCopyChange}>
             {$t('ui.check.keepLocalCopy')}

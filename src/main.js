@@ -18,7 +18,6 @@ const {
   shell,
   dialog,
   BrowserWindow,
-  nativeTheme,
   nativeImage,
   screen,
   ipcMain,
@@ -27,12 +26,20 @@ const {
 const store = require('./store');
 const { t, setLang, getLang } = require('./i18n');
 const upload = require('./upload');
-const { publish, HOSTS, request, MAX_VIDEO_UPLOAD } = upload;
+const { publish, MAX_VIDEO_UPLOAD } = upload;
 const { captureTo, pickArea } = require('./capture');
 const clip = require('./clipboard');
 const { hasModifier } = require('./hotkey');
 const { runCli } = require('./cli');
 const { showToast } = require('./toast');
+const { openEditor } = require('./editor');
+const { registerGalleryIpc } = require('./gallery-ipc');
+const { registerHostsIpc } = require('./hosts-ipc');
+const { saveSettings } = require('./settings-ipc');
+const windowChrome = require('./window-chrome');
+const { builtRendererPage, windowBackground, titleBarOverlay } = windowChrome;
+const bindTitleBarOverlayRefresh = () => windowChrome.bindTitleBarOverlayRefresh(() => [settingsWin, galleryWin]);
+const applyTheme = () => windowChrome.applyTheme(store.getSettings().theme);
 const { runSelfTest } = require('./selftest');
 const { Recorder, canCaptureSystemAudio, registerRecorderIpc } = require('./recorder');
 const { LocalServer } = require('./local-server');
@@ -70,7 +77,6 @@ let settingsWin = null;
 let galleryWin = null;
 // IDs returned to the gallery resolve only to files discovered in its folder
 // or history. The renderer never supplies an arbitrary filesystem path.
-const galleryEntries = new Map();
 let busy = false;
 
 // Запись экрана. Живёт одна: две записи одновременно делили бы и звук, и
@@ -389,6 +395,27 @@ async function shoot(mode = 'link') {
     height: shot.height,
   });
   try {
+    // Редактор открывается до отправки и сам ничего не шлёт: он возвращает
+    // действие и кладёт готовый PNG на место снимка. Отмена в нём — это
+    // отказ от снимка, а не «отправить как есть».
+    const page = store.getSettings().editor !== false ? builtRendererPage('editor.html') : null;
+    if (page) {
+      const edited = await openEditor(shot.path, {
+        page,
+        background: windowBackground(),
+        titleBarOverlay: titleBarOverlay(),
+        theme: store.getSettings().theme,
+        photoMode: mode === 'image' ? 'clipboard' : 'link',
+      });
+      if (!edited) {
+        discard(shot.path);
+        broadcast('puuush:progress', { state: 'idle' });
+        return;
+      }
+      if (edited.action === 'copy') mode = 'image';
+      shot.width = edited.width;
+      shot.height = edited.height;
+    }
     if (mode === 'image') {
       if (!(await clip.writeImage(fs.readFileSync(shot.path)))) {
         throw new Error(t('clipboard.imageRefused'));
@@ -907,66 +934,6 @@ function startTray() {
   buildTrayMenu();
 }
 
-/** Pick a Vite output page, never its source HTML with unresolved modules. */
-function builtRendererPage(name) {
-  const candidates = [
-    path.join(__dirname, 'renderer', name),
-    path.join(__dirname, 'src', 'renderer', name),
-  ];
-  for (const candidate of candidates) {
-    try {
-      if (fs.readFileSync(candidate, 'utf8').includes('./assets/')) return candidate;
-    } catch (e) {
-      /* try the other app layout */
-    }
-  }
-  return null;
-}
-
-// Фон окна до первой отрисовки: без него окно мигнуло бы чужим цветом перед
-// темой. Значения — --ui-bg грувбокс-темы кита в тёмном и светлом режимах:
-// окно ни на кадр не показывает цвет, которого нет в палитре. Показываем окно
-// только когда содержимое готово.
-function windowBackground() {
-  return nativeTheme.shouldUseDarkColors ? '#282828' : '#fbf1c7';
-}
-
-/**
- * Полоса заголовка окон настроек и галереи.
- *
- * Кнопки сворачивания и закрытия рисует Windows, а фон полосы задаём мы:
- * нативная рамка красит полосу системным акцентом, и на тёмной теме она
- * выглядит чужой светлой плашкой поверх окна. Цвета — те же --ui-bg и
- * --ui-ink темы, что у содержимого, поэтому полоса не видна как отдельная.
- */
-function titleBarOverlay() {
-  const dark = nativeTheme.shouldUseDarkColors;
-  return {
-    color: dark ? '#282828' : '#fbf1c7',
-    symbolColor: dark ? '#ebdbb2' : '#3c3836',
-    height: 40,
-  };
-}
-
-let overlayRefreshBound = false;
-
-/** Системная тема сменилась на ходу: полоса заголовка идёт за содержимым. */
-function bindTitleBarOverlayRefresh() {
-  if (overlayRefreshBound) return;
-  overlayRefreshBound = true;
-  nativeTheme.on('updated', () => {
-    const overlay = titleBarOverlay();
-    for (const win of [settingsWin, galleryWin]) {
-      if (win && !win.isDestroyed()) win.setTitleBarOverlay(overlay);
-    }
-  });
-}
-
-/** Выбор темы из настроек: system следует за ОС, иначе фиксируем сторону. */
-function applyTheme() {
-  nativeTheme.themeSource = store.getSettings().theme || 'system';
-}
-
 function openSettings() {
   bindTitleBarOverlayRefresh();
   if (settingsWin && !settingsWin.isDestroyed()) {
@@ -1144,337 +1111,30 @@ function registerIpc() {
   ipcMain.on('puuush:lang', (e) => { e.returnValue = getLang(); });
   handle('puuush:get-settings', () => store.getSettings());
   handle('puuush:broken-settings', () => store.brokenReason());
-  handle('puuush:save-settings', (_e, patch) => {
-    // Две комбинации на одну клавишу не займутся обе. Отказ второй выглядел бы
-    // как «занято другим приложением», хотя занято собой: отсекаем на входе.
-    // Три комбинации на одну клавишу не займутся. Проверка живёт в store,
-    // потому что настройки пишутся ещё и из командной строки, и правило
-    // должно быть одно.
-    const keys = ['hotkey', 'imageHotkey', 'recordHotkey', 'pauseHotkey'];
-    const before = store.getSettings();
-    let next = store.setSettings(patch || {});
-    // Язык поменяли: главный процесс переводит вслух, трей и меню должны
-    // заговорить на нём же сразу, а не после перезапуска.
-    if (next.lang !== getLang()) setLang(next.lang);
-    if (patch && patch.theme !== undefined) applyTheme();
-    // Файл снова читается и пишется, значит поломки больше нет: баннер в
-    // окне и строка об ошибке в трее не должны жить вечно после первого же
-    // сохранения. Функция была объявлена и нигде не вызывалась.
-    store.clearBroken();
-    // Если комбинацию держат другие, на диске лежит новая, а работает старая.
-    // Окну обязательно нужно знать, что сохранённое значение не применено.
-    let applied = applyHotkeys();
-    // applyHotkeys снимает ВСЕ комбинации перед занятием, поэтому отказ новой
-    // оставлял без хоткея и прежнюю рабочую. Откатываем на диске только то, что
-    // занять не вышло, и занимаем прежнюю заново.
-    const back = {};
-    for (const k of keys) {
-      if (!applied[k] && patch && patch[k] !== undefined && patch[k] !== before[k]) back[k] = before[k];
-    }
-    if (Object.keys(back).length) {
-      next = store.setSettings(back);
-      const again = applyHotkeys();
-      applied = {};
-      for (const k of keys) {
-        // Откат означает, что новую комбинацию занять не вышло. Человеку
-        // надо сказать об этом, а не «всё хорошо»: в поле стоит прежняя
-        // комбинация, и без сообщения он подумает, что задал новую.
-        applied[k] = back[k] === undefined ? !!again[k] : false;
-      }
-    }
-    applyLogin(next);
-    return {
-      ...next,
-      hotkeyApplied: applied.hotkey,
-      imageHotkeyApplied: applied.imageHotkey,
-      recordHotkeyApplied: applied.recordHotkey,
-      pauseHotkeyApplied: applied.pauseHotkey,
-    };
-  });
+  handle('puuush:save-settings', (_e, patch) => saveSettings(patch, {
+    store, getLang, setLang, applyTheme, applyHotkeys, applyLogin,
+  }));
   handle('puuush:get-history', () => store.getHistory());
   handle('puuush:show-gallery', () => { openGallery(); return true; });
   handle('puuush:shoot', (_e, mode) => {
     shoot(mode === 'image' ? 'image' : 'link');
     return true;
   });
-  const galleryId = (entry) => `${entry.at || 0}|${entry.url || ''}|${entry.file || ''}`;
   handle('puuush:open-shots-dir', async () => {
     const reason = await shell.openPath(store.shotsDir());
     return !reason;
   });
-  handle('puuush:get-gallery', () => {
-    galleryEntries.clear();
-    const history = store.getHistory().filter((entry) => entry && typeof entry === 'object');
-    const byFile = new Map();
-    for (const entry of history) {
-      if (typeof entry.file !== 'string' || !entry.file) continue;
-      const key = path.resolve(entry.file);
-      if (!byFile.has(key)) byFile.set(key, entry);
-    }
-
-    const localFiles = [];
-    try {
-      for (const name of fs.readdirSync(store.shotsDir())) {
-        const file = path.join(store.shotsDir(), name);
-        const ext = path.extname(name).toLowerCase();
-        if (!['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.webm', '.mp4', '.mov', '.mkv', '.m4v', '.avi'].includes(ext)) continue;
-        try {
-          const stat = fs.statSync(file);
-          if (stat.isFile()) localFiles.push({ file, at: stat.mtimeMs });
-        } catch (e) {
-          /* файл мог уйти во время обновления галереи */
-        }
-      }
-    } catch (e) {
-      /* история ссылок всё ещё доступна, даже если папка снимков недоступна */
-    }
-    localFiles.sort((a, b) => b.at - a.at);
-
-    const entries = [];
-    const seenFiles = new Set();
-    // Миниатюры в payload — только самым свежим: дальше файлы отдаёт
-    // локальный сервер самим файлом, а не base64 на каждый в IPC.
-    let thumbBudget = 50;
-    const addEntry = (entry, file, fallbackAt = 0) => {
-      const resolved = file ? path.resolve(file) : '';
-      const ext = path.extname(file || '').toLowerCase();
-      const image = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'].includes(ext);
-      const video = ['.webm', '.mp4', '.mov', '.mkv', '.m4v', '.avi'].includes(ext);
-      const exists = !!resolved && fs.existsSync(resolved);
-      const id = entry ? galleryId(entry) : `local:${Math.round(fallbackAt)}:${resolved}`;
-      let thumbnail = '';
-      if (exists && image && ext !== '.gif' && thumbBudget > 0) {
-        try {
-          const preview = nativeImage.createFromPath(resolved);
-          if (!preview.isEmpty()) {
-            // Пропорция сохраняется: сплющивание в 3:2 искажало каждый
-            // снимок и врало о форме файла. Ограничивается длинная сторона.
-            const sz = preview.getSize();
-            const wide = sz.width >= sz.height;
-            const fitted = preview.resize(
-              wide ? { width: 480, quality: 'good' } : { height: 480, quality: 'good' }
-            );
-            thumbnail = fitted.toJPEG(78).toString('base64');
-            thumbBudget -= 1;
-          }
-        } catch (e) {
-          /* картинка остаётся доступна через файл или ссылку */
-        }
-      }
-      galleryEntries.set(id, { entry, file: resolved, inHistory: !!entry });
-      entries.push({
-        id,
-        at: entry && entry.at ? entry.at : fallbackAt,
-        name: resolved ? path.basename(resolved) : (entry.source || entry.url || ''),
-        kind: image ? (ext === '.gif' ? 'gif' : 'image') : video ? 'video' : 'file',
-        url: entry && typeof entry.url === 'string' ? entry.url : '',
-        file: resolved,
-        exists,
-        thumbnail,
-        mediaUrl: '',
-        host: entry && typeof entry.host === 'string' ? entry.host : '',
-        temp: !!(entry && entry.temp),
-        expiresAt: entry && entry.expiresAt ? entry.expiresAt : null,
-      });
-      if (resolved) seenFiles.add(resolved);
-    };
-
-    for (const local of localFiles) {
-      const resolved = path.resolve(local.file);
-      addEntry(byFile.get(resolved) || null, resolved, local.at);
-    }
-    for (const entry of history) {
-      const file = typeof entry.file === 'string' ? path.resolve(entry.file) : '';
-      if (file && seenFiles.has(file)) continue;
-      addEntry(entry, file, entry.at || 0);
-    }
-
-    entries.sort((a, b) => b.at - a.at);
-    // Записи отдаём все: поиск и сетка видят всю историю. Файлом через
-    // локальный сервер идут видео, gif и картинки без миниатюры (старше
-    // первых пятидесяти) — галерея их показывает и открывает с того же URL.
-    if (localServer) {
-      for (const item of entries) {
-        if (!item.exists) continue;
-        if (item.kind !== 'video' && item.kind !== 'gif' && item.thumbnail) continue;
-        const media = localServer.add(item.file);
-        if (media) item.mediaUrl = media.url;
-      }
-    }
-    return { items: entries, total: entries.length };
-  });
-  handle('puuush:gallery-action', async (event, id, action) => {
-    const indexed = galleryEntries.get(String(id));
-    if (!indexed) return { ok: false, reason: 'missing' };
-    const entry = indexed.entry || {};
-    const file = indexed.file && fs.existsSync(indexed.file) ? indexed.file : '';
-    if (action === 'copy-link' && /^https?:\/\//.test(String(entry.url || ''))) {
-      const copied = await deliverToClipboard(entry.url);
-      return copied ? { ok: true } : { ok: false, reason: 'clipboard' };
-    }
-    if (action === 'open-link' && /^https?:\/\//.test(String(entry.url || ''))) {
-      await shell.openExternal(entry.url);
-      return { ok: true };
-    }
-    if (action === 'open-file' && file) {
-      const reason = await shell.openPath(file);
-      if (reason) throw new Error(reason);
-      return { ok: true };
-    }
-    if (action === 'show-file' && file) {
-      shell.showItemInFolder(file);
-      return { ok: true };
-    }
-    if (action === 'copy-file' && file) {
-      const ext = path.extname(file).toLowerCase();
-      if (['.png', '.jpg', '.jpeg', '.webp', '.bmp'].includes(ext)) {
-        const image = nativeImage.createFromPath(file);
-        if (!image.isEmpty()) {
-          if (await clip.writeImage(image.toPNG())) return { ok: true };
-        }
-      }
-      if (await copyFileToClipboard(file)) return { ok: true };
-      const copied = await deliverToClipboard(file);
-      return copied ? { ok: true } : { ok: false, reason: 'clipboard' };
-    }
-    if (action === 'save-copy' && file) {
-      const parent = BrowserWindow.fromWebContents(event.sender);
-      const result = await dialog.showSaveDialog(parent, { defaultPath: path.basename(file) });
-      if (result.canceled || !result.filePath) return { ok: false, cancelled: true };
-      if (path.resolve(result.filePath) === path.resolve(file)) return { ok: false, reason: 'same-folder' };
-      await fs.promises.copyFile(file, result.filePath);
-      return { ok: true, path: result.filePath };
-    }
-    if (action === 'move-file' && file) {
-      const parent = BrowserWindow.fromWebContents(event.sender);
-      const choice = await dialog.showOpenDialog(parent, {
-        properties: ['openDirectory', 'createDirectory'],
-        title: t('ui.gallery.moveTitle'),
-      });
-      if (choice.canceled || !choice.filePaths[0]) return { ok: false, cancelled: true };
-      const destinationDir = choice.filePaths[0];
-      if (path.resolve(destinationDir) === path.dirname(path.resolve(file))) {
-        return { ok: false, reason: 'same-folder' };
-      }
-      const base = path.basename(file);
-      const ext = path.extname(base);
-      const stem = base.slice(0, base.length - ext.length);
-      let destination = path.join(destinationDir, base);
-      for (let suffix = 2; fs.existsSync(destination); suffix += 1) {
-        destination = path.join(destinationDir, `${stem} (${suffix})${ext}`);
-      }
-      await fs.promises.copyFile(file, destination);
-      if (indexed.inHistory) {
-        const local = entry.localUrl ? localLink(destination) : null;
-        try {
-          if (!store.updateHistoryEntry(id, {
-            file: destination,
-            localUrl: local ? local.url : null,
-          })) throw new Error(t('ui.gallery.unavailable'));
-        } catch (e) {
-          try { await fs.promises.unlink(destination); } catch (ignored) { /* сохранить обе копии безопаснее */ }
-          throw e;
-        }
-      }
-      try {
-        await fs.promises.unlink(file);
-        return { ok: true, path: destination };
-      } catch (e) {
-        return { ok: true, path: destination, sourceRemains: true };
-      }
-    }
-    return { ok: false, reason: 'unavailable' };
+  registerGalleryIpc(handle, {
+    store, clip, getLocalServer: () => localServer, localLink,
+    deliverToClipboard, copyFileToClipboard,
   });
   handle('puuush:clear-history', () => {
     store.clearHistory();
     buildTrayMenu();
     return true;
   });
-  // Подписи хостингов переводит окно: список один, а язык в нём может
-  // отличаться от языка главного процесса в тот самый момент.
-  handle('puuush:hosts', () => HOSTS.map((h) => ({ name: h.name, temp: h.temp, max: h.max })));
-  // Список экранов для окна настроек. Идентификатор строкой: IPC не обязан
-  // сохранять тип, а сравнение с Electron всё равно идёт по String(id).
-  handle('puuush:displays', () => {
-    const primary = screen.getPrimaryDisplay().id;
-    return screen.getAllDisplays().map((d, i) => ({
-      id: String(d.id),
-      name: d.label || '',
-      width: d.size.width,
-      height: d.size.height,
-      scaleFactor: d.scaleFactor || 1,
-      primary: d.id === primary,
-      index: i + 1,
-    }));
-  });
-  // Проверка скорости: меряет загрузку с этой машины и сохраняет порядок.
-  // Из разных регионов быстрее оказываются разные хостинги, и угадать это
-  // заранее нельзя.
-  handle('puuush:test-hosts', async () => {
-    const s = store.getSettings();
-    broadcast('puuush:progress', { state: 'step', message: t('speed.testing') });
-    const results = await upload.speedTest({ own: s.own, s3: s.s3, order: s.hostOrder });
-    const fast = results
-      .filter((r) => r.ok && r.name !== 'own')
-      .sort((a, b) => a.ms - b.ms)
-      .map((r) => r.name);
-    if (fast.length) {
-      try {
-        store.setSettings({ hostOrder: fast });
-      } catch (e) {
-        /* порядок — подсказка, а не обязательство: отказ не ломает проверку */
-      }
-    }
-    // В окне быстрые должны быть сверху: человек выбирает глазами.
-    const shown = results.slice().sort((a, b) => {
-      if (a.ok !== b.ok) return a.ok ? -1 : 1;
-      return a.ms - b.ms;
-    });
-    return { results: shown, order: fast };
-  });
+  registerHostsIpc(handle, { store, broadcast });
   handle('puuush:reapply-hotkey', () => applyHotkeys());
-  handle('puuush:verify-server', async (_e, cfg) => {
-    // Берём то, что человек видит в полях прямо сейчас. Поля сохраняются по
-    // уходу фокуса, поэтому клик по «Проверить» успевал проверить старый адрес.
-    const own = (cfg && cfg.base_url !== undefined) ? cfg : (store.getSettings().own || {});
-    if (!own.base_url || !own.write_key) {
-      throw new Error(t('verify.notFilled'));
-    }
-    // Те же проверки, что и в настоящей загрузке. Без них кнопка показывала бы
-    // зелёный ответ там, где загрузка упала бы с «Invalid character in header
-    // content» или с требованием https.
-    const why = upload.validateOwn(own);
-    if (why) throw new Error(why);
-    let res;
-    try {
-      res = await request(`${own.base_url.replace(/\/+$/, '')}/v1/ping`, {
-        headers: { Authorization: 'Bearer ' + own.write_key },
-        timeout: 10000,
-      });
-    } catch (e) {
-      // Причины отказа переводим в человеческие: человеку нужно знать, что
-      // делать, а не код сетевой ошибки.
-      if (e.code === 'ENOTFOUND') throw new Error(t('verify.domainNotFound'));
-      if (e.code === 'ECONNREFUSED') throw new Error(t('verify.noResponse'));
-      if (e.code === 'CERT_HAS_EXPIRED') throw new Error(t('verify.certExpired'));
-      throw new Error(t('verify.unreachable', { error: e.message }));
-    }
-    if (res.status === 401) throw new Error(t('verify.rejectedKey'));
-    if (res.status !== 200) throw new Error(t('verify.status', { status: res.status }));
-
-    // Любой 200 раньше считался успехом, включая HTML-заглушку прокси и
-    // чужой ответ с {ok:false}. Требуем ровно наш протокол.
-    let info;
-    try {
-      info = JSON.parse(res.body.toString('utf8'));
-    } catch (e) {
-      throw new Error(t('verify.notPuuush'));
-    }
-    if (!info || info.service !== 'puuush-server' || info.ok !== true) {
-      throw new Error(t('verify.notPuuush'));
-    }
-    return info;
-  });
   handle('puuush:choose-dir', async () => {
     const r = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
@@ -1538,7 +1198,7 @@ function registerIpc() {
 // Наружу — только для проверок: окно настроек и трей. Приложение от этого
 // ничего не получает, но проверка может открыть окно само и убедиться, что
 // оно не уходит на брошенный файл.
-module.exports = { openSettings, startTray, applyHotkeys, runtimeState };
+module.exports = { openSettings, startTray, applyHotkeys, runtimeState, shoot };
 
 /**
  * Что происходит с записью: для проверок и для самодиагностики.

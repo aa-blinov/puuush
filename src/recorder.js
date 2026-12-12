@@ -557,13 +557,7 @@ function orderSources(sources, displays) {
  */
 function registerRecorderIpc(getRecorder, { t, ipcMain }) {
   const handle = (channel, fn) =>
-    ipcMain.handle(channel, async (_e, arg) => {
-      try {
-        return await fn(_e, arg);
-      } catch (err) {
-        throw err;
-      }
-    });
+    ipcMain.handle(channel, (_e, arg) => fn(_e, arg));
 
   handle('puuush:rec-layout', () => {
     const rec = getRecorder();

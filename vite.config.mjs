@@ -35,6 +35,7 @@ export default defineConfig({
         settings: resolve(root, 'renderer/settings.html'),
         gallery: resolve(root, 'renderer/gallery.html'),
         overlay: resolve(root, 'renderer/overlay.html'),
+        editor: resolve(root, 'renderer/editor.html'),
         recorder: resolve(root, 'renderer/recorder/recorder.html'),
         // Рамка на записываемом экране и панель с таймером: два маленьких
         // окна, без которых запись шла бы невидимо.

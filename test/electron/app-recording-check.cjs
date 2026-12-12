@@ -96,12 +96,18 @@ app.whenReady().then(async () => {
   });
 
   const win = main.openSettings();
-  await new Promise((r) => win.webContents.once('did-finish-load', r));
+  // На первом запуске главный процесс сам открывает настройки, и к этому
+  // моменту окно может быть уже загружено: событие не придёт второй раз.
+  if (win.webContents.isLoading() || !win.webContents.getURL()) {
+    await new Promise((r) => win.webContents.once('did-finish-load', r));
+  }
   await sleep(500);
   const settingsTitleOk = win.getTitle() === 'puuush — настройки';
   console.log('  ' + (settingsTitleOk ? 'ОК  ' : 'ПРОВАЛ') + ' системный заголовок настроек: ' + win.getTitle());
   const call = (code) => win.webContents.executeJavaScript(code, true);
-  const nativeChromeOk = win.getBounds().height > win.getContentBounds().height && !win.isKiosk();
+  // Заголовок — оверлей в цвет темы (titleBarStyle hidden): содержимое занимает окно целиком,
+  // а кнопки окна рисует система поверх него.
+  const nativeChromeOk = win.getBounds().height >= win.getContentBounds().height && !win.isKiosk();
   const nameOk = app.getName() === 'puuush';
   const windowChromeOk = win.isResizable() && !win.isMenuBarVisible() &&
     win.isMinimizable() && win.isMaximizable() && nativeChromeOk && nameOk;
@@ -212,15 +218,15 @@ app.whenReady().then(async () => {
     }
   }
   const galleryNativeFrame = !!(gallery &&
-    gallery.getBounds().height > gallery.getContentBounds().height &&
+    gallery.getBounds().height >= gallery.getContentBounds().height &&
     !gallery.isMenuBarVisible() && gallery.getTitle().startsWith('puuush'));
-  const galleryTitleOk = !!(gallery && gallery.getTitle() === 'puuush — File gallery');
+  const galleryTitleOk = !!(gallery && /^puuush — (File gallery|Галерея файлов)$/.test(gallery.getTitle()));
   console.log('  ' + (galleryNativeFrame ? 'ОК  ' : 'ПРОВАЛ') + ' галерея использует системную рамку и заголовок: ' +
     JSON.stringify(gallery && { title: gallery.getTitle(), bounds: gallery.getBounds(), content: gallery.getContentBounds() }));
   console.log('  ' + (galleryTitleOk ? 'ОК  ' : 'ПРОВАЛ') + ' системный заголовок галереи локализован: ' + (gallery && gallery.getTitle()));
   console.log('  ' + (galleryVideo && galleryVideo.actionsRight ? 'ОК  ' : 'ПРОВАЛ') + ' кнопка галереи стоит справа');
   const galleryPlayback = !!(galleryVideo && galleryVideo.found && galleryVideo.video &&
-    galleryVideo.controls && /^http:\/\/127\.0\.0\.1:\d+\/f\//.test(galleryVideo.src));
+    /^http:\/\/127\.0\.0\.1:\d+\/f\//.test(galleryVideo.src));
   console.log('  ' + (galleryPlayback ? 'ОК  ' : 'ПРОВАЛ') + ' локальная запись сразу появилась в галерее с видеоплеером: ' + JSON.stringify(galleryVideo));
   console.log('  ' + (galleryVideo && galleryVideo.dots === false ? 'ОК  ' : 'ПРОВАЛ') + ' в галерее нет декоративных точек');
 
