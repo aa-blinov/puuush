@@ -103,7 +103,9 @@ app.whenReady().then(async () => {
     await new Promise((r) => win.webContents.once('did-finish-load', r));
   }
   await sleep(500);
-  const settingsTitleOk = win.getTitle() === 'puuush — настройки';
+  // Язык окна задан при его создании: на первом запуске это язык системы,
+  // и на английской Linux-машине заголовок английский.
+  const settingsTitleOk = /^puuush — (настройки|settings)$/.test(win.getTitle());
   console.log('  ' + (settingsTitleOk ? 'ОК  ' : 'ПРОВАЛ') + ' системный заголовок настроек: ' + win.getTitle());
   const call = (code) => win.webContents.executeJavaScript(code, true);
   // Заголовок — оверлей в цвет темы (titleBarStyle hidden): содержимое занимает окно целиком,

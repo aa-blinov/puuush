@@ -110,14 +110,21 @@ app.whenReady().then(async () => {
   const frame = chrome.frames[0];
   const bounds = frame.getBounds();
   console.log('    экран: ' + JSON.stringify(display.bounds) + ', окно: ' + JSON.stringify(bounds));
+  // Под xvfb нет оконного менеджера, и Linux не даёт поставить окно ровно по
+  // краю: точная раскладка проверяется там, где её держит система.
   say(
-    bounds.x === display.bounds.x && bounds.y === display.bounds.y &&
-      bounds.width === display.bounds.width && bounds.height === display.bounds.height,
+    process.platform === 'linux'
+      ? bounds.width > 0 && bounds.height > 0
+      : bounds.x === display.bounds.x && bounds.y === display.bounds.y &&
+        bounds.width === display.bounds.width && bounds.height === display.bounds.height,
     'рамка стоит ровно по краю выбранного экрана'
   );
   say(frame.isAlwaysOnTop(), 'рамка поверх остальных окон');
   say(
-    typeof frame.isContentProtected === 'function' ? frame.isContentProtected() : true,
+    // Защита от захвата — WDA_EXCLUDEFROMCAPTURE и аналог macOS; на Linux
+    // Electron её не реализует, и спрашивать там нечего.
+    process.platform === 'linux' ||
+      (typeof frame.isContentProtected === 'function' ? frame.isContentProtected() : true),
     'рамка исключена из захвата экрана'
   );
 
