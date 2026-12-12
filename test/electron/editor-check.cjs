@@ -69,6 +69,16 @@ function drag(win, x1, y1, x2, y2) {
 const key = (win, k, extra = {}) => within(win.webContents.executeJavaScript(
   `window.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ key: k, bubbles: true, ...extra })}))`), 'клавиша ' + k);
 
+/**
+ * Клавиша, после которой окно закрывается. Ответ на executeJavaScript из
+ * закрытого окна не приходит никогда, поэтому ждать его нельзя: результат
+ * шага — ответ редактора, который ждёт вызывающий.
+ */
+const finalKey = (win, k, extra = {}) => {
+  win.webContents.executeJavaScript(
+    `window.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ key: k, bubbles: true, ...extra })}))`).catch(() => {});
+};
+
 app.whenReady().then(async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-editor-'));
   const file = path.join(dir, 'a.png');
@@ -79,7 +89,7 @@ app.whenReady().then(async () => {
   let win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'r');
   await drag(win, 50, 50, 250, 200);
-  await key(win, 'Enter');
+  finalKey(win, 'Enter');
   let res = await within(p, 'ожидание ответа редактора');
   check(res && res.action === 'send', 'Enter отправляет');
   check(res && res.width === 400 && res.height === 300, 'размер без обрезки сохранён', JSON.stringify(res));
@@ -97,7 +107,7 @@ app.whenReady().then(async () => {
   win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'c');
   await drag(win, 100, 100, 300, 250);
-  await key(win, 'c', { ctrlKey: true });
+  finalKey(win, 'c', { ctrlKey: true });
   res = await within(p, 'ожидание ответа редактора');
   check(res && res.action === 'copy', 'Ctrl+C копирует');
   check(res && res.width === 200 && res.height === 150, 'обрезка 200×150', JSON.stringify(res));
@@ -111,7 +121,7 @@ app.whenReady().then(async () => {
   win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'r');
   await drag(win, 10, 10, 100, 100);
-  await key(win, 'Escape');
+  finalKey(win, 'Escape');
   res = await within(p, 'ожидание ответа редактора');
   check(res === null, 'Esc отменяет');
   check(Buffer.compare(before, fs.readFileSync(file)) === 0, 'файл при отмене не тронут');
@@ -127,7 +137,7 @@ app.whenReady().then(async () => {
   win = await within(editorWindow(), 'открытие редактора');
   await key(win, 'b');
   await drag(win, 100, 100, 220, 200);
-  await key(win, 'Enter');
+  finalKey(win, 'Enter');
   await within(p, 'ожидание ответа редактора');
   bm = nativeImage.createFromPath(file).toBitmap();
   const a = bm[(150 * 400 + 160) * 4]; const b = bm[(150 * 400 + 161) * 4];

@@ -103,8 +103,13 @@ app.whenReady().then(async () => {
     }
     return null;
   };
-  const key = (w, k) => w.webContents.executeJavaScript(
-    `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`);
+  // Ответ из окна, которое тут же закроется, не приходит: ждать его нельзя,
+  // результат шага — то, что редактор вернул главному процессу.
+  const key = (w, k) => {
+    const p = w.webContents.executeJavaScript(
+      `window.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`).catch(() => {});
+    return k === 'Enter' || k === 'Escape' ? undefined : p;
+  };
   const stage = async (label) => {
     // Окно выбора области подтверждается рамкой, как при настоящей протяжке.
     const pick = await find('overlay.html');
