@@ -19,6 +19,8 @@ process.on('unhandledRejection', (e) => {
 });
 setTimeout(() => { console.error('  ПРОВАЛ: не уложилась в две минуты'); process.exit(1); }, 120000).unref?.();
 
+// Вывод в трубу при process.exit иначе теряется, и зависший шаг остаётся безымянным.
+for (const st of [process.stdout, process.stderr]) { if (st._handle && st._handle.setBlocking) st._handle.setBlocking(true); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Шаг, который не вернулся за 20 секунд, называется по имени, а не тонет в общем таймауте. */
 const within = (promise, label) => Promise.race([promise, sleep(20000).then(() => { throw new Error('завис шаг: ' + label); })]);
@@ -54,18 +56,18 @@ async function editorWindow() {
 
 /** Протяжка по холсту: координаты в пикселях снимка. */
 function drag(win, x1, y1, x2, y2) {
-  return win.webContents.executeJavaScript(`(() => {
+  return within(win.webContents.executeJavaScript(`(() => {
     const c = document.querySelector('canvas');
     const r = c.getBoundingClientRect();
     const px = (x) => r.left + x * r.width / c.width;
     const py = (y) => r.top + y * r.height / c.height;
     const ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { clientX: px(x), clientY: py(y), button: 0, pointerId: 1, bubbles: true }));
     ev('pointerdown', ${x1}, ${y1}); ev('pointermove', ${(x1 + x2) / 2}, ${(y1 + y2) / 2}); ev('pointermove', ${x2}, ${y2}); ev('pointerup', ${x2}, ${y2});
-  })()`);
+  })()`), 'жест мышью по холсту');
 }
 
-const key = (win, k, extra = {}) => win.webContents.executeJavaScript(
-  `window.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ key: k, bubbles: true, ...extra })}))`);
+const key = (win, k, extra = {}) => within(win.webContents.executeJavaScript(
+  `window.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ key: k, bubbles: true, ...extra })}))`), 'клавиша ' + k);
 
 app.whenReady().then(async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-editor-'));
