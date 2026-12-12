@@ -1,6 +1,37 @@
 # Changelog
 
-## Unreleased
+## 1.10.0
+
+- The whole repository speaks English: the comments in the code, the
+  changelog, the server guide, the workflows, the test names. The interface
+  was already bilingual; now everything around it is English too, and Russian
+  is only what the language switch in the settings offers.
+- The screenshots are English. `npm run shots` takes every picture in
+  English, and the Russian one is not taken at all: a second picture in
+  another language only says that the app can be translated, which the
+  switch in the settings already says. The mock screen behind the region
+  picker is English for the same reason.
+- The recording frame and panel had Russian titles and buttons that bypassed
+  the dictionary. They read the words from `src/locales/*.json` now, like
+  every other window.
+- The recording page had two Russian error messages that reached the user
+  even in English. They are dictionary keys now.
+- The screenshots showed hotkeys that no longer exist. They show the real
+  defaults: Ctrl+Shift+S, Ctrl+Shift+P and Ctrl+Shift+M.
+- The documentation was brought up to date with the code: the architecture
+  guide still described a window with a hand-drawn titlebar, the fallback
+  order left out S3, the README named two test files out of three and never
+  mentioned the editor, and the site promised a recording hotkey that had
+  been changed.
+- The Electron checks were flaky: about one run in four fell. Reading
+  webContents of a destroyed window throws synchronously, before there is a
+  promise to catch, and the count of the picker windows did not wait for
+  the last screen. Both are fixed.
+- The package description says what the app is: a screenshot of a screen
+  region, the upload and the link in the clipboard, with an Electron client
+  and an own server on Node.
+
+### Unreleased before this release
 
 - Settings: the sections now follow the order of work (hotkey, recording,
   where to upload, upload check, behaviour, language), the section headings and
