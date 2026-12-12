@@ -3,7 +3,8 @@
    * Раздел окна настроек: карточка кита с заголовком и содержимым.
    *
    * Поверхность, граница и тень покоя — Card кита; приложение добавляет
-   * только заголовок раздела и ритм: отступ между разделами из шкалы кита
+   * только заголовок раздела (обычным регистром, по левому краю: капслок с
+   разрядкой по-русски читается плохо) и ритм: отступ между разделами из шкалы кита
    * (section), между заголовком и первым полем (comfortable).
    */
   import { Card } from '@monos/ui';
@@ -16,7 +17,7 @@
 <section class={first ? '' : 'mt-section'}>
   <Card padding="lg">
     <div class="flex items-start justify-between gap-3">
-      <h2 class="text-whisper font-medium uppercase tracking-widest text-ink-soft">{title}</h2>
+      <h2 class="text-left text-base font-semibold text-ink">{title}</h2>
       {#if $$slots.actions}
         <div class="flex shrink-0 items-center gap-3">
           <slot name="actions" />

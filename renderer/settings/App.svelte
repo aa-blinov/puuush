@@ -1054,30 +1054,7 @@
   {/if}
 
   <main class="mt-roomy">
-    <SectionBlock title={$t('ui.section.language')} first>
-      <FormField hint={$t('ui.hint.language')}>
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div on:keydown={segmentedArrows}>
-          <SegmentedControl
-            label={$t('ui.section.language')}
-            options={LANGS}
-            value={$lang}
-            on:change={onLangChange}
-          />
-        </div>
-      </FormField>
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div on:keydown={segmentedArrows}>
-        <SegmentedControl
-          label={$t('ui.field.theme')}
-          options={themeOptions}
-          bind:value={theme}
-          on:change={onThemeChange}
-        />
-      </div>
-    </SectionBlock>
-
-    <SectionBlock title={$t('ui.section.hotkey')}>
+    <SectionBlock title={$t('ui.section.hotkey')} first>
       <TextField
         id="hotkey"
         label={$t('ui.field.snapshot')}
@@ -1086,7 +1063,7 @@
         hint={$t('ui.hint.hotkeyShort')}
         error={hotkeyInvalidField === 'hotkey' ? $t('ui.hint.hotkeyShort') : ''}
         spellcheck="false"
-        class="text-center tabular-nums"
+        class="tabular-nums"
         on:focus={() => startListening('hotkey')}
         on:blur={stopListening}
       />
@@ -1098,7 +1075,7 @@
         hint={$t('ui.hint.hotkeyShort')}
         error={hotkeyInvalidField === 'imageHotkey' ? $t('ui.hint.hotkeyShort') : ''}
         spellcheck="false"
-        class="text-center tabular-nums"
+        class="tabular-nums"
         on:focus={() => startListening('imageHotkey')}
         on:blur={stopListening}
       />
@@ -1128,7 +1105,7 @@
         hint={$t('ui.hint.hotkeyShort')}
         error={hotkeyInvalidField === 'recordHotkey' ? $t('ui.hint.hotkeyShort') : ''}
         spellcheck="false"
-        class="text-center tabular-nums"
+        class="tabular-nums"
         on:focus={() => startListening('recordHotkey')}
         on:blur={stopListening}
       />
@@ -1140,7 +1117,7 @@
         spellcheck="false"
         hint={$t('ui.hint.pauseHotkey')}
         error={hotkeyInvalidField === 'pauseHotkey' ? $t('ui.hint.hotkeyShort') : ''}
-        class="text-center tabular-nums"
+        class="tabular-nums"
         on:focus={() => startListening('pauseHotkey')}
         on:blur={stopListening}
       />
@@ -1384,6 +1361,25 @@
       </Accordion>
     </SectionBlock>
 
+    <SectionBlock title={$t('ui.section.upload')}>
+      <svelte:fragment slot="actions">
+        <Badge tone={stateTag.tone} dot>{stateTag.label}</Badge>
+      </svelte:fragment>
+      <FileUpload
+        label={$t('ui.upload.label')}
+        chooseLabel={$t('ui.upload.chooseLabel')}
+        bind:files={picked}
+        on:change={onFilesPicked}
+      />
+      <div class="settings-action flex justify-end">
+        <Button variant="secondary" on:click={uploadClipboard}>
+          {$t('ui.button.fromClipboard')}
+        </Button>
+      </div>
+
+
+    </SectionBlock>
+
     <SectionBlock title={$t('ui.section.behaviour')}>
       <div class="space-y-base">
         <div>
@@ -1428,23 +1424,27 @@
       </div>
     </SectionBlock>
 
-    <SectionBlock title={$t('ui.section.upload')}>
-      <svelte:fragment slot="actions">
-        <Badge tone={stateTag.tone} dot>{stateTag.label}</Badge>
-      </svelte:fragment>
-      <FileUpload
-        label={$t('ui.upload.label')}
-        chooseLabel={$t('ui.upload.chooseLabel')}
-        bind:files={picked}
-        on:change={onFilesPicked}
-      />
-      <div class="settings-action flex justify-end">
-        <Button variant="secondary" on:click={uploadClipboard}>
-          {$t('ui.button.fromClipboard')}
-        </Button>
+    <SectionBlock title={$t('ui.section.language')}>
+      <FormField hint={$t('ui.hint.language')}>
+        <!-- svelte-ignore a11y-no-static-element-interactions -->
+        <div on:keydown={segmentedArrows}>
+          <SegmentedControl
+            label={$t('ui.section.language')}
+            options={LANGS}
+            value={$lang}
+            on:change={onLangChange}
+          />
+        </div>
+      </FormField>
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div on:keydown={segmentedArrows}>
+        <SegmentedControl
+          label={$t('ui.field.theme')}
+          options={themeOptions}
+          bind:value={theme}
+          on:change={onThemeChange}
+        />
       </div>
-
-
     </SectionBlock>
 
   </main>
