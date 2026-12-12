@@ -956,3 +956,34 @@ test('порядок хостингов сохраняется и пережив
     store.setSettings({ hostOrder: before });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Секреты лежат в файле зашифрованными
+// ---------------------------------------------------------------------------
+
+test('ключи записи не попадают в settings.json открытым текстом', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'puuush-enc-'));
+  const real = Module._load;
+  // Заглушка шифрования: обратимое преобразование, видно что именно ушло на диск.
+  const safeStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: (v) => Buffer.from(v.split('').reverse().join('')),
+    decryptString: (b) => b.toString().split('').reverse().join(''),
+  };
+  Module._load = function (req, parent, isMain) {
+    if (req === 'electron') return { app: { getPath: () => dir }, safeStorage };
+    return real.call(this, req, parent, isMain);
+  };
+  try {
+    const p = path.join(__dirname, '..', 'src', 'store.js');
+    delete require.cache[require.resolve(p)];
+    const store = require(p);
+    store.setSettings({ own: { base_url: 'https://a.example', write_key: 'sekret-key' } });
+    const onDisk = fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
+    assert.ok(!onDisk.includes('sekret-key'), 'ключ не должен лежать открытым текстом');
+    assert.equal(store.getSettings().own.write_key, 'sekret-key');
+  } finally {
+    Module._load = real;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

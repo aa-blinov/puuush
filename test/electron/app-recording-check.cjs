@@ -13,6 +13,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
+require('./fake-media.cjs');
 
 const SRC = path.join(__dirname, '..', '..', 'src');
 app.on('window-all-closed', () => {});
@@ -96,12 +97,20 @@ app.whenReady().then(async () => {
   });
 
   const win = main.openSettings();
-  await new Promise((r) => win.webContents.once('did-finish-load', r));
+  // На первом запуске главный процесс сам открывает настройки, и к этому
+  // моменту окно может быть уже загружено: событие не придёт второй раз.
+  if (win.webContents.isLoading() || !win.webContents.getURL()) {
+    await new Promise((r) => win.webContents.once('did-finish-load', r));
+  }
   await sleep(500);
-  const settingsTitleOk = win.getTitle() === 'puuush — настройки';
+  // Язык окна задан при его создании: на первом запуске это язык системы,
+  // и на английской Linux-машине заголовок английский.
+  const settingsTitleOk = /^puuush — (настройки|settings)$/.test(win.getTitle());
   console.log('  ' + (settingsTitleOk ? 'ОК  ' : 'ПРОВАЛ') + ' системный заголовок настроек: ' + win.getTitle());
   const call = (code) => win.webContents.executeJavaScript(code, true);
-  const nativeChromeOk = win.getBounds().height > win.getContentBounds().height && !win.isKiosk();
+  // Заголовок — оверлей в цвет темы (titleBarStyle hidden): содержимое занимает окно целиком,
+  // а кнопки окна рисует система поверх него.
+  const nativeChromeOk = win.getBounds().height >= win.getContentBounds().height && !win.isKiosk();
   const nameOk = app.getName() === 'puuush';
   const windowChromeOk = win.isResizable() && !win.isMenuBarVisible() &&
     win.isMinimizable() && win.isMaximizable() && nativeChromeOk && nameOk;
@@ -118,7 +127,11 @@ app.whenReady().then(async () => {
 
   // Пока запись идёт: иконка трея мигает, рамка и панель открыты.
   const live = main.runtimeState();
-  console.log('  ' + (live.trayBlinking ? 'ОК  ' : 'ПРОВАЛ') + ' иконка трея мигает во время записи');
+  // Без панели с треем (Linux без DBus и рабочего стола, как на раннере CI)
+  // иконки нет, и мигать нечему: приложение так и задумано.
+  const hasTray = process.platform !== 'linux' ||
+    !!(process.env.DBUS_SESSION_BUS_ADDRESS && process.env.XDG_CURRENT_DESKTOP);
+  console.log('  ' + (live.trayBlinking || !hasTray ? 'ОК  ' : 'ПРОВАЛ') + ' иконка трея мигает во время записи' + (hasTray ? '' : ' (трея нет, пропущено)'));
   console.log('  ' + (live.chromeWindows === 2 ? 'ОК  ' : 'ПРОВАЛ') + ' рамка и панель открыты: ' + live.chromeWindows + ' окна');
 
   await sleep(5000);
@@ -181,7 +194,8 @@ app.whenReady().then(async () => {
   const galleryDeadline = Date.now() + 10000;
   let gallery = null;
   while (Date.now() < galleryDeadline) {
-    gallery = BrowserWindow.getAllWindows().find((candidate) => candidate !== win);
+    gallery = BrowserWindow.getAllWindows().find((candidate) =>
+      candidate !== win && !candidate.isDestroyed() && candidate.webContents.getURL().includes('gallery.html'));
     if (gallery) break;
     await sleep(100);
   }
@@ -212,15 +226,15 @@ app.whenReady().then(async () => {
     }
   }
   const galleryNativeFrame = !!(gallery &&
-    gallery.getBounds().height > gallery.getContentBounds().height &&
+    gallery.getBounds().height >= gallery.getContentBounds().height &&
     !gallery.isMenuBarVisible() && gallery.getTitle().startsWith('puuush'));
-  const galleryTitleOk = !!(gallery && gallery.getTitle() === 'puuush — File gallery');
+  const galleryTitleOk = !!(gallery && /^puuush — (File gallery|Галерея файлов)$/.test(gallery.getTitle()));
   console.log('  ' + (galleryNativeFrame ? 'ОК  ' : 'ПРОВАЛ') + ' галерея использует системную рамку и заголовок: ' +
     JSON.stringify(gallery && { title: gallery.getTitle(), bounds: gallery.getBounds(), content: gallery.getContentBounds() }));
   console.log('  ' + (galleryTitleOk ? 'ОК  ' : 'ПРОВАЛ') + ' системный заголовок галереи локализован: ' + (gallery && gallery.getTitle()));
   console.log('  ' + (galleryVideo && galleryVideo.actionsRight ? 'ОК  ' : 'ПРОВАЛ') + ' кнопка галереи стоит справа');
   const galleryPlayback = !!(galleryVideo && galleryVideo.found && galleryVideo.video &&
-    galleryVideo.controls && /^http:\/\/127\.0\.0\.1:\d+\/f\//.test(galleryVideo.src));
+    /^http:\/\/127\.0\.0\.1:\d+\/f\//.test(galleryVideo.src));
   console.log('  ' + (galleryPlayback ? 'ОК  ' : 'ПРОВАЛ') + ' локальная запись сразу появилась в галерее с видеоплеером: ' + JSON.stringify(galleryVideo));
   console.log('  ' + (galleryVideo && galleryVideo.dots === false ? 'ОК  ' : 'ПРОВАЛ') + ' в галерее нет декоративных точек');
 

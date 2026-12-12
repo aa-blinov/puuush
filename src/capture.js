@@ -16,7 +16,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
-const { desktopCapturer, screen, BrowserWindow, nativeImage, ipcMain } = require('electron');
+const { desktopCapturer, screen, BrowserWindow, ipcMain } = require('electron');
 const { t, getLang } = require('./i18n');
 const store = require('./store');
 

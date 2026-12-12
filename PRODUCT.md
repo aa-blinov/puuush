@@ -38,6 +38,13 @@ default. It uploads nothing: the picture itself goes to the clipboard, for the
 places that take an image rather than a link. The two shortcuts are set
 separately, and they must not be the same.
 
+After the frame is confirmed, the editor opens (it can be turned off in the
+settings). It is a mark-up pass, not a drawing program: pen, highlighter,
+line, arrow, rectangle, ellipse, text, numbered steps, pixelation for secrets
+and crop. `Enter` sends, `Ctrl+C` puts the picture in the clipboard, `Esc`
+discards the shot. The sequence stays short: with nothing to mark, it is one
+extra `Enter`.
+
 There is a third shortcut, `Ctrl+Shift+M` (`Cmd+Shift+M`), and it records the
 screen instead of cutting it. The same key starts and stops the recording, so
 a meeting is recorded by pressing one key twice. A recording can take the

@@ -557,13 +557,7 @@ function orderSources(sources, displays) {
  */
 function registerRecorderIpc(getRecorder, { t, ipcMain }) {
   const handle = (channel, fn) =>
-    ipcMain.handle(channel, async (_e, arg) => {
-      try {
-        return await fn(_e, arg);
-      } catch (err) {
-        throw err;
-      }
-    });
+    ipcMain.handle(channel, (_e, arg) => fn(_e, arg));
 
   handle('puuush:rec-layout', () => {
     const rec = getRecorder();
@@ -588,7 +582,9 @@ function registerRecorderIpc(getRecorder, { t, ipcMain }) {
     const rec = getRecorder();
     return rec ? rec.resume() : false;
   });
-  handle('puuush:rec-error', (message) => {
+  // Первым приходит событие IPC, сообщение вторым: раньше сюда попадало событие,
+  // и любая ошибка записи превращалась в «[object Object]».
+  handle('puuush:rec-error', (_e, message) => {
     const rec = getRecorder();
     if (rec) rec.fail(String(message || t('rec.failed', { error: '' })));
     return true;
