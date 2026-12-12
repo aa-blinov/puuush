@@ -36,13 +36,16 @@ function makePng(file) {
 }
 
 /** Ждёт, пока окно редактора появится и загрузит картинку. */
+const used = new WeakSet();
 async function editorWindow() {
   for (let i = 0; i < 100; i++) {
-    const w = BrowserWindow.getAllWindows()[0];
-    if (w && !w.isDestroyed()) {
+    // Закрытое окно ещё какое-то время числится в списке: берём только то,
+    // что не отдавали прежним шагам, иначе скрипт заговорит с умирающим окном.
+    const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && !used.has(x));
+    if (w) {
       const ready = await w.webContents.executeJavaScript(
         "!!document.querySelector('canvas') && document.querySelector('canvas').width > 0").catch(() => false);
-      if (ready) return w;
+      if (ready) { used.add(w); return w; }
     }
     await sleep(100);
   }
